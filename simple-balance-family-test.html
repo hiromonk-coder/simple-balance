@@ -106,7 +106,18 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
 <script>
 const SUPABASE_URL = 'https://uloukfulszvgwsogiymk.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_-r1eBJZAxHm-XJplPalxyw_p_6R4Fcc';
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY,
+  {
+    auth: {
+      detectSessionInUrl: true,
+      flowType: 'implicit',
+      persistSession: true,
+      autoRefreshToken: true
+    }
+  }
+);
 supabaseClient.auth.onAuthStateChange((event, session) => {
   if(event === 'PASSWORD_RECOVERY'){
     const gate = document.getElementById('familyGate');
