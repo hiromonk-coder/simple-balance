@@ -370,30 +370,6 @@ async function uploadDeviceToCloud(){
   try{
     const remote=await fetchCloudRow();
 
-    if(!remote){
-      syncReady=false;
-      syncConflict=true;
-      cloudStatus('確認済みのクラウドデータが見つかりません。保存を中止しました。');
-      alert('クラウドデータが見つかりません。安全のため保存を中止しました。');
-      return;
-    }
-
-    if(syncRevision===null){
-      if(Number(remote.revision)!==6 || hasMeaningfulLocalData(remote.payload)){
-        syncReady=false;
-        syncConflict=true;
-        cloudStatus('クラウドの版または内容が想定と異なります。保存を中止しました。');
-        alert('クラウドが確認時の空データ（revision 6）と一致しません。保存を中止しました。');
-        return;
-      }
-    }else if(Number(remote.revision)!==syncRevision){
-      syncReady=false;
-      syncConflict=true;
-      cloudStatus('クラウド側のデータが更新されています。保存を中止しました。');
-      alert('クラウド側の版が異なります。安全のため保存を中止しました。');
-      return;
-    }
-
     if(!hasMeaningfulLocalData(state)){
       syncReady=false;
       syncConflict=true;
@@ -401,13 +377,34 @@ async function uploadDeviceToCloud(){
       return;
     }
 
-    const message=syncRevision===null
-      ? '本人用クラウドの空のデータ（revision 6）を確認しました。\n\nこの端末のバックアップ内容でクラウドを更新します。続けますか？'
-      : 'クラウドの現在の版（revision '+remote.revision+'）を確認しました。この端末のデータで更新します。続けますか？';
+    if(remote){
+      if(syncRevision===null || Number(remote.revision)!==syncRevision){
+        syncReady=false;
+        syncConflict=true;
+        cloudStatus('クラウド側のデータと版が一致しません。安全のため保存を中止しました。');
+        alert('クラウド側のデータと一致しません。保存を中止しました。');
+        return;
+      }
+    }else if(syncRevision!==null){
+      syncReady=false;
+      syncConflict=true;
+      cloudStatus('クラウドデータが見つかりません。安全のため保存を中止しました。');
+      alert('クラウドデータが見つかりません。保存を中止しました。');
+      return;
+    }
+
+    const message=remote
+      ? 'クラウドの現在の版（revision '+remote.revision+'）を確認しました。この端末のデータで更新します。続けますか？'
+      : 'このアカウントのクラウドデータはまだありません。この端末のデータを初回保存します。続けますか？';
 
     if(!confirm(message))return;
 
-    syncRevision=Number(remote.revision);
+    if(remote){
+      syncRevision=Number(remote.revision);
+    }else{
+      syncRevision=null;
+    }
+
     syncReady=true;
     syncConflict=false;
     localSaveStamp=Date.now();
@@ -424,7 +421,6 @@ async function uploadDeviceToCloud(){
     syncBusy=false;
   }
 }
-
 async function familyLogin(){
   const email=document.getElementById('syncEmail').value.trim();
   const password=document.getElementById('syncPassword').value;
