@@ -44,9 +44,16 @@ body.family-authenticated #familyGate{display:none}</style>
   <input id="syncEmail" type="email" autocomplete="username" placeholder="メールアドレス">
   <label for="syncPassword">パスワード</label>
   <input id="syncPassword" type="password" autocomplete="current-password" placeholder="パスワード">
-  <div class="gate-actions">
+    <div class="gate-actions">
     <button class="primary" onclick="familyLogin()">ログイン</button>
     <button class="secondary" onclick="familySignUp()">新規登録</button>
+    <button class="secondary" onclick="sendPasswordRecovery()">パスワードを忘れた場合</button>
+  </div>
+
+  <div id="recoveryBox" style="display:none;margin-top:18px">
+    <label for="newPassword">新しいパスワード</label>
+    <input id="newPassword" type="password" autocomplete="new-password" placeholder="8文字以上">
+    <button class="primary" style="width:100%;margin-top:12px" onclick="finishPasswordRecovery()">新しいパスワードを保存</button>
   </div>
   <p id="syncStatus" class="small muted" role="status">ログインが必要です。</p>
 </div>
