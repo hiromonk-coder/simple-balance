@@ -112,7 +112,13 @@ body.family-authenticated #familyGate{display:none}</style>
 const SUPABASE_URL = 'https://uloukfulszvgwsogiymk.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_-r1eBJZAxHm-XJplPalxyw_p_6R4Fcc';
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
-
+supabaseClient.auth.onAuthStateChange((event, session) => {
+  if(event === 'PASSWORD_RECOVERY'){
+    const box = document.getElementById('recoveryBox');
+    if(box) box.style.display = 'block';
+    syncStatus('新しいパスワードを入力してください。');
+  }
+});
 let syncUser = null;
 let appInitialized = false;
 let KEY = null;
