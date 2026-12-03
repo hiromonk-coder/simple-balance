@@ -434,6 +434,69 @@ async function uploadDeviceToCloud(){
     syncBusy=false;
   }
 }
+async function sendPasswordRecovery(){
+  const email=document.getElementById('syncEmail').value.trim();
+
+  if(!email){
+    alert('メールアドレスを入力してください。');
+    return;
+  }
+
+  syncStatus('再設定メールを送信しています…');
+
+  const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{
+    redirectTo:location.href.split('#')[0]
+  });
+
+  if(error){
+    console.error('password recovery error:',error);
+    syncStatus('メールを送信できませんでした。');
+    alert('再設定メールを送信できませんでした。');
+    return;
+  }
+
+  syncStatus('再設定メールを送りました。メール内のリンクを開いてください。');
+  alert('パスワード再設定メールを送信しました。メールを確認してください。');
+}
+
+async function finishPasswordRecovery(){
+  const password=document.getElementById('newPassword').value;
+
+  if(password.length<8){
+    alert('新しいパスワードは8文字以上にしてください。');
+    return;
+  }
+
+  syncStatus('新しいパスワードを保存しています…');
+
+  const {error}=await supabaseClient.auth.updateUser({
+    password:password
+  });
+
+  if(error){
+    console.error('password update error:',error);
+    syncStatus('パスワードを変更できませんでした。');
+    alert('パスワードを変更できませんでした。再設定メールからやり直してください。');
+    return;
+  }
+
+  const {error:logoutError}=await supabaseClient.auth.signOut({
+    scope:'global'
+  });
+
+  if(logoutError){
+    console.error('global sign out error:',logoutError);
+    alert('パスワードは変更されましたが、全端末からのログアウトを確認できませんでした。');
+    return;
+  }
+
+  document.getElementById('newPassword').value='';
+  document.getElementById('syncPassword').value='';
+  document.getElementById('recoveryBox').style.display='none';
+
+  syncStatus('パスワードを変更しました。新しいパスワードでログインしてください。');
+  alert('パスワードを変更しました。新しいパスワードでログインしてください。');
+}  
 async function familyLogin(){
   const email=document.getElementById('syncEmail').value.trim();
   const password=document.getElementById('syncPassword').value;
