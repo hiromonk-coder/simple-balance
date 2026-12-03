@@ -427,7 +427,12 @@ async function familyLogin(){
   if(!email||!password){alert('メールアドレスとパスワードを入力してください。');return;}
   syncStatus('ログイン中…');
   const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
-  if(error){syncStatus('ログインできませんでした。メールアドレスとパスワードをご確認ください。');alert('ログインに失敗しました。');return;}
+ if(error){
+  console.error('login error:',error);
+  syncStatus('ログイン失敗：'+(error.code||error.message||'原因不明'));
+  alert('ログイン失敗：'+(error.code||error.message||'原因不明'));
+  return;
+}
   familyLoadUser(data.user);
   syncStatus('ログインしました。');
 }
