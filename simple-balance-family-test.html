@@ -635,7 +635,12 @@ function cycleStart(d=new Date()){
  const effective=parseDateKey(state.paydayEffectiveFrom);
  const baselines=state.ledgers[state.currency].balanceBaselines||[];
  const confirmed=!!(effective&&baselines.some(x=>x&&x.cycleKey===dateKey(effective)));
- if(!state.paydayDay||!effective)return legacyCycleStart(d);
+ if(!effective){
+   const pending=parseDateKey(state.pendingPaydayEffectiveFrom);
+   if(pending&&d>=pending)return legacyCycleStart(addDays(pending,-1));
+   return legacyCycleStart(d);
+ }
+ if(!state.paydayDay)return legacyCycleStart(d);
  if(d<effective)return legacyCycleStart(d);
  // Keep the old cycle key stable until the opening balance is explicitly confirmed.
  if(!confirmed)return legacyCycleStart(addDays(effective,-1));
