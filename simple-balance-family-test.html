@@ -930,10 +930,9 @@ function initApp(){
    state.paydayDay=state.startDay===99?31:Number(state.startDay)||new Date().getDate();
    migrated=true;
  }
- if(!state.paydayEffectiveFrom){
-   state.paydayEffectiveFrom=dateKey(nextPaydayDate(new Date(),state.paydayDay));
-   migrated=true;
- }
+ // Existing accounts stay on their legacy cycle until the user confirms
+ // an actual opening balance in savePayday().
+
  if(migrated&&KEY)localStorage.setItem(KEY,JSON.stringify(state));
  setSize(state.size);
  render();
