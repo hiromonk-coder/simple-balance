@@ -629,9 +629,10 @@ function legacyCycleStart(d){
 function cycleStart(d=new Date()){
  const effective=parseDateKey(state.paydayEffectiveFrom);
  if(!state.paydayDay||!effective||d<effective)return legacyCycleStart(d);
- const thisMonth=adjustedPayday(d.getFullYear(),d.getMonth(),state.paydayDay);
- if(d>=thisMonth)return thisMonth;
- return adjustedPayday(d.getFullYear(),d.getMonth()-1,state.paydayDay);
+ const months=[-1,0,1].map(offset=>new Date(d.getFullYear(),d.getMonth()+offset,1));
+ const candidates=months.map(m=>adjustedPayday(m.getFullYear(),m.getMonth(),state.paydayDay))
+   .filter(x=>x>=effective&&x<=d).sort((a,b)=>b-a);
+ return candidates[0]||effective;
 }
 function cycleKey(d=cycleStart()){return d?dateKey(d):''}
 function cycleLabel(){const s=cycleStart();return s?s.getFullYear()+'年'+(s.getMonth()+1)+'月期':'給与日を設定してください'}
