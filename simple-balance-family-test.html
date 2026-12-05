@@ -765,7 +765,7 @@ function savePayday(){
  const effectiveFrom=dateKey(nextPaydayDate(new Date(),day));
  const oldKey=cycleKey();
  const oldBalance=oldKey?balance():0;
- const entered=prompt('新しい給与日周期の開始日（'+effectiveFrom+'）に引き継ぐ、実際の手元残高を入力してください。\\n現在のアプリ残高を初期値にしています。必要に応じて修正してください。',String(oldBalance));
+ const entered=prompt('新しい給与日周期の開始日（'+effectiveFrom+'）に引き継ぐ、実際の手元残高を入力してください。\n現在のアプリ残高を初期値にしています。必要に応じて修正してください。',String(oldBalance));
  if(entered===null){document.getElementById('paydayDay').value=state.paydayDay||'';return;}
  const opening=Number(String(entered).replace(/,/g,'').trim());
  if(!Number.isFinite(opening)){alert('残高は数字で入力してください。給与日の設定は変更していません。');document.getElementById('paydayDay').value=state.paydayDay||'';return;}
