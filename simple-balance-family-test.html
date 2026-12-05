@@ -642,7 +642,12 @@ function cycleNet(k){
  const c=state.cycles[k]||{income:0};
  return Number(c.income||0)+state.events.filter(e=>e.cycle===k).reduce((a,e)=>a+eventCashDelta(e),0);
 }
-function balance(){const k=cycleKey();currentCycle();return cycleNet(k)}
+function openingBalanceForCycle(k){
+ return Object.keys(state.cycles).concat(state.events.map(e=>e.cycle)).filter((v,i,a)=>v&&v<k&&a.indexOf(v)===i)
+   .reduce((sum,prior)=>sum+cycleNet(prior),0);
+}
+function closingBalanceForCycle(k){return openingBalanceForCycle(k)+cycleNet(k)}
+function balance(){const k=cycleKey();currentCycle();return closingBalanceForCycle(k)}
 function salaryEvent(k=cycleKey()){return state.events.find(e=>e.cycle===k&&e.type==='salary')}
 function hasSalary(k=cycleKey()){const c=state.cycles[k]||{};return Number(c.income||0)>0||!!salaryEvent(k)}
 function debtBalance(){return state.events.reduce((a,e)=>a+(e.type==='loan'?Number(e.amount||0):e.type==='repayment'?-Number(e.amount||0):0),0)}
@@ -717,7 +722,9 @@ function monthlyRows(){
    const expenses=events.filter(e=>e.type==='expense').reduce((a,e)=>a+Number(e.amount||0),0);
    const repayments=events.filter(e=>e.type==='repayment').reduce((a,e)=>a+Number(e.amount||0),0);
    debt+=loans-repayments;
-   return {key:k,salary,extra,loans,expenses,repayments,closing:salary+extra+loans-expenses-repayments,debt};
+   const opening=openingBalanceForCycle(k);
+   const closing=opening+salary+extra+loans-expenses-repayments;
+   return {key:k,opening,salary,extra,loans,expenses,repayments,closing,debt};
  }).reverse();
 }
 function renderHistory(){
@@ -730,7 +737,7 @@ function renderHistory(){
  }else{
    monthlyRows().forEach(r=>{
      const closeClass=r.closing<0?'danger':'';
-     el.innerHTML+=`<div class="item"><b>${r.key}</b><div class="small muted">給与：${currencySymbol()}${yen(r.salary)}　臨時収入：${currencySymbol()}${yen(r.extra)}</div><div class="small muted">借入金：<span class="danger">${currencySymbol()}${yen(r.loans)}</span>　支出：${currencySymbol()}${yen(r.expenses)}</div><div class="small muted">借入返済：${currencySymbol()}${yen(r.repayments)}</div><div class="row" style="margin-top:8px"><b>月末残高</b><b class="${closeClass}">${currencySymbol()}${yen(r.closing)}</b></div><div class="row"><span class="small muted">借入残高</span><b class="danger">${currencySymbol()}${yen(r.debt)}</b></div></div>`;
+     el.innerHTML+=`<div class="item"><b>${r.key}</b><div class="small muted">月初残高：${currencySymbol()}${yen(r.opening)}</div><div class="small muted">給与：${currencySymbol()}${yen(r.salary)}　臨時収入：${currencySymbol()}${yen(r.extra)}</div><div class="small muted">借入金：<span class="danger">${currencySymbol()}${yen(r.loans)}</span>　支出：${currencySymbol()}${yen(r.expenses)}</div><div class="small muted">借入返済：${currencySymbol()}${yen(r.repayments)}</div><div class="row" style="margin-top:8px"><b>月末残高</b><b class="${closeClass}">${currencySymbol()}${yen(r.closing)}</b></div><div class="row"><span class="small muted">借入残高</span><b class="danger">${currencySymbol()}${yen(r.debt)}</b></div></div>`;
    });
  }
  if(!el.innerHTML)el.innerHTML='<div class="empty">履歴はありません</div>';
