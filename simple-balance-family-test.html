@@ -16,7 +16,7 @@ main{padding:18px}.screen{display:none}.screen.active{display:block}.cycle{color
 .card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:18px;margin-bottom:14px;box-shadow:var(--shadow)}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.muted{color:var(--muted)}h2{margin:4px 0 18px;font-size:26px}
 label{display:block;font-weight:700;margin:14px 0 7px}input,select{width:100%;padding:14px;border:1px solid var(--border);border-radius:13px;background:var(--surface);font-size:18px}
 .modal{position:fixed;inset:0;background:#0007;display:none;align-items:flex-end;justify-content:center;padding:14px}.modal.show{display:flex}.sheet{width:min(680px,100%);background:var(--surface);border-radius:24px;padding:20px;max-height:90vh;overflow:auto}
-.amount{font-size:42px;text-align:center;font-weight:800;padding:12px}.numpad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.numpad button{padding:18px;background:var(--bg);border-radius:14px;font-size:22px}.wide{grid-column:span 2}.danger{color:var(--danger)}
+.amount{font-size:42px;text-align:center;font-weight:800;padding:12px}.numpad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.numpad button{padding:18px;background:var(--bg);border-radius:14px;font-size:22px}.wide{grid-column:span 2}.danger{color:var(--danger)}#balance.danger{color:var(--danger)}.danger-action{background:#fbe9e7;color:var(--danger);padding:15px;border-radius:15px;font-weight:800}
 .menu{position:fixed;inset:0;background:#0006;display:none}.menu.show{display:block}.drawer{position:absolute;right:0;top:0;height:100%;width:min(340px,88%);background:var(--surface);padding:26px}.drawer button{display:block;width:100%;text-align:left;padding:17px;border-radius:12px;background:transparent;font-weight:700}.drawer button:hover{background:var(--bg)}
 .list{display:grid;gap:9px}.item{padding:13px;border-bottom:1px solid var(--border)}.empty{text-align:center;padding:30px;color:var(--muted)}
 .toggle{display:flex;background:var(--bg);padding:4px;border-radius:12px;margin-bottom:15px}.toggle button{flex:1;padding:10px;border-radius:9px;background:transparent}.toggle .on{background:var(--surface);font-weight:800;box-shadow:0 2px 8px #0001}
@@ -58,11 +58,12 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
 <main>
 <section id="home" class="screen active">
 <div class="cycle" id="cycleLabel"></div><div class="balance"><span class="yen" id="balanceSymbol">¥</span><span id="balance">0</span></div>
-<div class="actions"><button class="primary" onclick="openExpense()">支出を入力</button><button class="secondary" onclick="openInitialIncome()">今月の収入を入力</button><button class="secondary" onclick="openIncome()">臨時収入を入力</button></div>
+<div id="salaryPrompt" class="card" style="display:none;border-color:#e5c58b;background:#fffaf0"><b>給与の入金確認</b><p class="small muted">今周期の給与がまだ登録されていません。実際に入金された金額を確認してから登録してください。</p><button class="primary" style="width:100%" onclick="openSalary()">給与を入力</button></div>
+<div class="actions"><button class="primary" onclick="openSalary()">給与を入力</button><button class="secondary" onclick="openExpense()">支出を入力</button><button class="secondary" onclick="openIncome()">臨時収入を入力</button><button class="danger-action" onclick="openLoan()">借入金を入力</button><button class="danger-action" onclick="openRepayment()">借入返済を入力</button></div>
 </section>
 <section id="history" class="screen"><h2>履歴</h2><div class="toggle"><button id="dailyBtn" class="on" onclick="setHistory('daily')">日単位</button><button id="monthlyBtn" onclick="setHistory('monthly')">月単位</button></div><div id="historyList" class="list"></div></section>
 <section id="carry" class="screen"><h2>繰越金</h2><div class="card"><div class="muted">累積額</div><div class="bigtotal"><span id="carrySymbol">¥</span><span id="carryTotal">0</span></div></div><div class="card"><div class="muted">月別実績</div><div id="carryList" class="list"></div></div></section>
-<section id="settings" class="screen"><h2>設定</h2><div class="card"><label for="currencySelect">使用する通貨</label><select id="currencySelect" onchange="changeCurrency()"><option value="JPY">日本円（JPY・¥）</option><option value="USD">米ドル（USD・$）</option><option value="CAD">カナダドル（CAD・CA$）</option><option value="GBP">英ポンド（GBP・£）</option><option value="EUR">ユーロ（EUR・€）</option></select><p class="small muted">通貨ごとに家計簿データを分けて保存します。通貨を切り替えても、金額の自動換算は行いません。</p></div><div class="card"><label>毎月の起点日</label><select id="startDay"></select><button class="primary" style="margin-top:12px;width:100%" onclick="saveStartDay()">保存</button></div><div class="card"><label>文字サイズ</label><div class="toggle" id="sizeToggle"><button onclick="setSize('small')">小</button><button onclick="setSize('medium')">中</button><button onclick="setSize('large')">大</button></div></div><div class="card">
+<section id="settings" class="screen"><h2>設定</h2><div class="card"><label for="currencySelect">使用する通貨</label><select id="currencySelect" onchange="changeCurrency()"><option value="JPY">日本円（JPY・¥）</option><option value="USD">米ドル（USD・$）</option><option value="CAD">カナダドル（CAD・CA$）</option><option value="GBP">英ポンド（GBP・£）</option><option value="EUR">ユーロ（EUR・€）</option></select><p class="small muted">通貨ごとに家計簿データを分けて保存します。通貨を切り替えても、金額の自動換算は行いません。</p></div><div class="card"><label for="paydayDay">基本給料日</label><select id="paydayDay"></select><p class="small muted">毎月の給与振込予定日を設定します。29日・30日・31日は、その日がない月には月末を基準にします。土日・祝日・銀行休業日に当たる場合は、直前の銀行営業日に調整します。</p><p class="small muted" id="paydayEffectiveNote"></p><p class="small muted" id="paydayTransitionStatus"></p><button class="primary" style="margin-top:12px;width:100%" onclick="savePayday()">給与日を保存</button><button class="secondary" id="confirmPaydayButton" style="display:none;margin-top:8px;width:100%" onclick="confirmPaydayCycle()">本日の実際の残高を確認して新周期を開始</button></div><div class="card"><label>文字サイズ</label><div class="toggle" id="sizeToggle"><button onclick="setSize('small')">小</button><button onclick="setSize('medium')">中</button><button onclick="setSize('large')">大</button></div></div><div class="card">
 
 <div class="card" id="syncCard">
   <label>家族アカウント・クラウド同期</label>
@@ -160,6 +161,11 @@ function normalizeFamilyState(saved){
   if(!v.ledgers){v.ledgers={JPY:{cycles:v.cycles||{},events:v.events||[]}};delete v.cycles;delete v.events;}
   v.currency=v.currency||'JPY';
   if(!v.ledgers[v.currency])v.ledgers[v.currency]={cycles:{},events:[]};
+  Object.values(v.ledgers).forEach(ledger=>{
+    if(!ledger.cycles)ledger.cycles={};
+    if(!ledger.events)ledger.events=[];
+    if(!Array.isArray(ledger.balanceBaselines))ledger.balanceBaselines=[];
+  });
   return v;
 }
 function attachLedgerAliases(){
@@ -555,54 +561,282 @@ function save(){
 }
 function changeCurrency(){const next=document.getElementById('currencySelect').value;if(next===state.currency)return;if(!confirm('通貨を「'+next+'」に切り替えます。金額は換算されず、通貨ごとに別々の家計簿として保存されます。切り替えますか？')){document.getElementById('currencySelect').value=state.currency;return;}state.currency=next;if(!state.ledgers[next])state.ledgers[next]={cycles:{},events:[]};save();render();alert('通貨を切り替えました。');}
 function daysInMonth(y,m){return new Date(y,m+1,0).getDate()}
-function cycleStart(d=new Date()){
- const y=d.getFullYear(),m=d.getMonth(),day=state.startDay;
- if(!day)return null;
- let target=day===99?daysInMonth(y,m):Math.min(day,daysInMonth(y,m)); let s=new Date(y,m,target);
- if(d<s){const pm=new Date(y,m-1,1); target=day===99?daysInMonth(pm.getFullYear(),pm.getMonth()):Math.min(day,daysInMonth(pm.getFullYear(),pm.getMonth())); s=new Date(pm.getFullYear(),pm.getMonth(),target)}
- return s;
+function dateKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function parseDateKey(k){const a=String(k||'').split('-').map(Number);return a.length===3&&a.every(Number.isFinite)?new Date(a[0],a[1]-1,a[2]):null}
+function addDays(d,n){return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n)}
+function nthWeekday(year,month,weekday,n){const first=new Date(year,month,1);return 1+((weekday-first.getDay()+7)%7)+(n-1)*7}
+const JP_HOLIDAY_CACHE=Object.create(null);
+function jpNationalHolidaySet(year){
+ if(JP_HOLIDAY_CACHE[year])return JP_HOLIDAY_CACHE[year];
+ const set=new Set();
+ const add=(m,d)=>set.add(dateKey(new Date(year,m,d)));
+ add(0,1); add(0,nthWeekday(year,0,1,2));
+ add(1,11); add(1,23);
+ add(2,Math.floor(20.8431+0.242194*(year-1980)-Math.floor((year-1980)/4)));
+ add(3,29); add(4,3); add(4,4); add(4,5);
+ add(6,nthWeekday(year,6,1,3)); add(7,11);
+ add(8,nthWeekday(year,8,1,3));
+ add(8,Math.floor(23.2488+0.242194*(year-1980)-Math.floor((year-1980)/4)));
+ add(9,nthWeekday(year,9,1,2)); add(10,3); add(10,23);
+ const national=[...set].map(parseDateKey).sort((a,b)=>a-b);
+ for(const h of national){
+   if(h.getDay()===0){
+     let sub=addDays(h,1);
+     while(set.has(dateKey(sub)))sub=addDays(sub,1);
+     set.add(dateKey(sub));
+   }
+ }
+ for(let d=new Date(year,0,2),end=new Date(year,11,31);d<end;d=addDays(d,1)){
+   const before=dateKey(addDays(d,-1)),after=dateKey(addDays(d,1)),key=dateKey(d);
+   if(!set.has(key)&&set.has(before)&&set.has(after))set.add(key);
+ }
+ JP_HOLIDAY_CACHE[year]=set;
+ return set;
 }
-function cycleKey(d=cycleStart()){return d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):''}
-function cycleLabel(){const s=cycleStart();return s?s.getFullYear()+'年'+(s.getMonth()+1)+'月期':'起点日を設定してください'}
+function isJapaneseHoliday(d){
+ return jpNationalHolidaySet(d.getFullYear()-1).has(dateKey(d))||
+        jpNationalHolidaySet(d.getFullYear()).has(dateKey(d))||
+        jpNationalHolidaySet(d.getFullYear()+1).has(dateKey(d));
+}
+function isBankBusinessDay(d){
+ const day=d.getDay(),m=d.getMonth(),n=d.getDate();
+ if(day===0||day===6||isJapaneseHoliday(d))return false;
+ if((m===11&&n===31)||(m===0&&n<=3))return false;
+ return true;
+}
+function adjustedPayday(year,month,day){
+ const nominal=new Date(year,month,Math.min(Number(day)||1,daysInMonth(year,month)));
+ let actual=nominal;
+ for(let i=0;i<10&&!isBankBusinessDay(actual);i++)actual=addDays(actual,-1);
+ return actual;
+}
+function nextPaydayDate(from,day){
+ const base=new Date(from.getFullYear(),from.getMonth(),from.getDate());
+ for(let offset=0;offset<4;offset++){
+   const month=new Date(base.getFullYear(),base.getMonth()+offset,1);
+   const candidate=adjustedPayday(month.getFullYear(),month.getMonth(),day);
+   if(candidate>=base)return candidate;
+ }
+ return adjustedPayday(base.getFullYear(),base.getMonth()+4,day);
+}
+function legacyCycleStart(d){
+ const y=d.getFullYear(),m=d.getMonth(),day=Number(state.startDay);
+ if(!day)return null;
+ const target=day===99?daysInMonth(y,m):Math.min(day,daysInMonth(y,m));
+ let start=new Date(y,m,target);
+ if(d<start){
+   const pm=new Date(y,m-1,1);
+   const previousTarget=day===99?daysInMonth(pm.getFullYear(),pm.getMonth()):Math.min(day,daysInMonth(pm.getFullYear(),pm.getMonth()));
+   start=new Date(pm.getFullYear(),pm.getMonth(),previousTarget);
+ }
+ return start;
+}
+function cycleStart(d=new Date()){
+ const effective=parseDateKey(state.paydayEffectiveFrom);
+ const baselines=state.ledgers[state.currency].balanceBaselines||[];
+ const confirmed=!!(effective&&baselines.some(x=>x&&x.cycleKey===dateKey(effective)));
+ if(!effective){
+   const pending=parseDateKey(state.pendingPaydayEffectiveFrom);
+   if(pending&&d>=pending)return legacyCycleStart(addDays(pending,-1));
+   return legacyCycleStart(d);
+ }
+ if(!state.paydayDay)return legacyCycleStart(d);
+ if(d<effective)return legacyCycleStart(d);
+ // Keep the old cycle key stable until the opening balance is explicitly confirmed.
+ if(!confirmed)return legacyCycleStart(addDays(effective,-1));
+ const months=[-1,0,1].map(offset=>new Date(d.getFullYear(),d.getMonth()+offset,1));
+ const candidates=months.map(m=>adjustedPayday(m.getFullYear(),m.getMonth(),state.paydayDay))
+   .filter(x=>x>=effective&&x<=d).sort((a,b)=>b-a);
+ return candidates[0]||effective;
+}
+function cycleKey(d=cycleStart()){return d?dateKey(d):''}
+function cycleLabel(){const s=cycleStart();return s?s.getFullYear()+'年'+(s.getMonth()+1)+'月期':'給与日を設定してください'}
 function currentCycle(){const k=cycleKey();if(!state.cycles[k])state.cycles[k]={income:0};return state.cycles[k]}
-function balance(){const c=currentCycle();return (c.income||0)+state.events.filter(e=>e.cycle===cycleKey()).reduce((a,e)=>a+(e.type==='income'?e.amount:-e.amount),0)}
-function render(){document.getElementById('cycleLabel').textContent=cycleLabel()+' · '+state.currency;document.getElementById('balanceSymbol').textContent=currencySymbol();document.getElementById('carrySymbol').textContent=currencySymbol();document.getElementById('balance').textContent=yen(balance());renderHistory();renderCarry();document.getElementById('startDay').value=state.startDay||'';document.getElementById('currencySelect').value=state.currency}
+function eventCashDelta(e){return (e.type==='expense'||e.type==='repayment')?-Number(e.amount||0):Number(e.amount||0)}
+function cycleNet(k){
+ const c=state.cycles[k]||{income:0};
+ return Number(c.income||0)+state.events.filter(e=>e.cycle===k).reduce((a,e)=>a+eventCashDelta(e),0);
+}
+function openingBalanceForCycle(k){
+ const baselines=state.ledgers[state.currency].balanceBaselines||[];
+ const baseline=baselines.filter(x=>x&&x.cycleKey&&x.cycleKey<=k).sort((a,b)=>a.cycleKey.localeCompare(b.cycleKey)).pop();
+ if(!baseline)return 0;
+ const priorKeys=[...new Set(Object.keys(state.cycles).concat(state.events.map(e=>e.cycle)))]
+   .filter(v=>v&&v>=baseline.cycleKey&&v<k);
+ return Number(baseline.amount||0)+priorKeys.reduce((sum,prior)=>sum+cycleNet(prior),0);
+}
+function closingBalanceForCycle(k){return openingBalanceForCycle(k)+cycleNet(k)}
+function balance(){const k=cycleKey();currentCycle();return closingBalanceForCycle(k)}
+function salaryEvent(k=cycleKey()){return state.events.find(e=>e.cycle===k&&e.type==='salary')}
+function hasSalary(k=cycleKey()){const c=state.cycles[k]||{};return Number(c.income||0)>0||!!salaryEvent(k)}
+function debtBalance(){return state.events.reduce((a,e)=>a+(e.type==='loan'?Number(e.amount||0):e.type==='repayment'?-Number(e.amount||0):0),0)}
+function renderSalaryPrompt(){
+ const el=document.getElementById('salaryPrompt');
+ if(!el)return;
+ el.style.display=hasSalary()?'none':'block';
+}
+function render(){
+ const currentBalance=balance();
+ document.getElementById('cycleLabel').textContent=cycleLabel()+' · '+state.currency;
+ document.getElementById('balanceSymbol').textContent=currencySymbol();
+ document.getElementById('carrySymbol').textContent=currencySymbol();
+ const balanceEl=document.getElementById('balance');
+ balanceEl.textContent=yen(currentBalance);
+ balanceEl.classList.toggle('danger',currentBalance<0);
+ renderSalaryPrompt();
+ renderHistory();renderCarry();
+ const paydaySelect=document.getElementById('paydayDay');
+ if(paydaySelect)paydaySelect.value=state.pendingPaydayDay||state.paydayDay||'';
+ const note=document.getElementById('paydayEffectiveNote');
+ if(note){
+   const pending=!!state.pendingPaydayDay&&!!state.pendingPaydayEffectiveFrom;
+   const date=pending?state.pendingPaydayEffectiveFrom:state.paydayEffectiveFrom;
+   note.textContent=date?(pending?'次回から適用する給与日周期：':'現在の給与日周期：')+date:'給与日周期はまだ開始していません。';
+ }
+ const status=document.getElementById('paydayTransitionStatus');
+ const confirmButton=document.getElementById('confirmPaydayButton');
+ if(status&&confirmButton){
+   const pendingDate=parseDateKey(state.pendingPaydayEffectiveFrom);
+   const today=new Date();today.setHours(0,0,0,0);
+   const due=!!(pendingDate&&pendingDate<=today);
+   confirmButton.style.display=due?'block':'none';
+   status.textContent=!pendingDate?'給与日を保存すると、次の給与日に実際の残高を確認して新周期を開始できます。':due?'新周期の開始日です。実際の残高を確認するまで、旧周期のままです。':state.pendingPaydayEffectiveFrom+'に新周期へ切り替える予定です。';
+ }
+ document.getElementById('currencySelect').value=state.currency;
+}
 function openMenu(){document.getElementById('menu').classList.add('show')} function closeMenu(){document.getElementById('menu').classList.remove('show')}
 function go(id){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));document.getElementById(id).classList.add('active');closeMenu();render()}
 function openExpense(){mode='expense';input='0';document.getElementById('modalTitle').textContent='支出を入力';showModal()}
 function openIncome(){mode='income';input='0';document.getElementById('modalTitle').textContent='臨時収入を入力';showModal()}
-function openInitialIncome(){mode='initialIncome';input=String(currentCycle().income||0);document.getElementById('modalTitle').textContent='今月の収入を入力';showModal()}
+function openSalary(){
+ const old=salaryEvent();
+ mode='salary';
+ input=String(old?old.amount:(currentCycle().income||0)||0);
+ document.getElementById('modalTitle').textContent=hasSalary()?'給与額を修正':'給与を入力';
+ showModal();
+}
+function openLoan(){mode='loan';input='0';document.getElementById('modalTitle').textContent='借入金を入力';showModal()}
+function openRepayment(){mode='repayment';input='0';document.getElementById('modalTitle').textContent='借入返済を入力';showModal()}
 function showModal(){document.getElementById('amount').textContent=yen(input);document.getElementById('modal').classList.add('show')}
 function closeModal(){document.getElementById('modal').classList.remove('show')}
 function key(k){input=(input==='0'?k:input+k).slice(0,10);showModal()} function clearKey(){input='0';showModal()} function backspace(){input=input.length>1?input.slice(0,-1):'0';showModal()}
 function commitAmount(){
-  let n=Number(input);
-  if(!Number.isFinite(n)||n<0)return;
-  if(n===0&&mode!=='initialIncome')return;
-  let c=currentCycle();
-  if(mode==='expense'&&n>balance()){
-    alert('現在の残高を超える支出は入力できません。');
-    return;
-  }
-  if(mode==='initialIncome'){
-    c.income=n;
-  }else{
-    state.events.push({
-      id:Date.now(),
-      date:new Date().toISOString(),
-      cycle:cycleKey(),
-      type:mode,
-      amount:n
-    });
-  }
-  save();
-  closeModal();
-  render();
+ const n=Number(input);
+ if(!Number.isFinite(n)||n<=0)return;
+ const c=currentCycle(),k=cycleKey(),now=new Date().toISOString();
+ if(mode==='repayment'&&n>debtBalance()){
+   alert('登録されている借入残高を超える返済額は入力できません。');
+   return;
+ }
+ if(mode==='salary'){
+   const existing=salaryEvent(k);
+   if(existing){existing.amount=n;existing.date=now;}
+   else if(Number(c.income||0)>0){c.income=n;}
+   else state.events.push({id:Date.now(),date:now,cycle:k,type:'salary',amount:n});
+ }else{
+   state.events.push({id:Date.now(),date:now,cycle:k,type:mode,amount:n});
+ }
+ save();closeModal();render();
 }
-function renderHistory(){const el=document.getElementById('historyList');el.innerHTML='';if(historyMode==='daily'){[...state.events].sort((a,b)=>b.id-a.id).forEach(e=>{const d=new Date(e.date);el.innerHTML+=`<div class="item"><div class="row"><b>${e.type==='expense'?'支出':'収入'}</b><b>${e.type==='expense'?'-':'+'}${currencySymbol()}${yen(e.amount)}</b></div><div class="small muted">${d.toLocaleString('ja-JP')} · ${e.cycle.slice(0,7).replace('-','年')}月期</div></div>`})}else{const sums={};state.events.filter(e=>e.type==='expense').forEach(e=>sums[e.cycle]=(sums[e.cycle]||0)+e.amount);Object.entries(sums).sort().reverse().forEach(([k,v])=>el.innerHTML+=`<div class="item row"><b>${k.slice(0,7).replace('-','年')}月期</b><b>${currencySymbol()}${yen(v)}</b></div>`)}if(!el.innerHTML)el.innerHTML='<div class="empty">履歴はありません</div>'}
+function eventLabel(type){
+ return ({salary:'給与',income:'臨時収入',expense:'支出',loan:'借入金',repayment:'借入返済'})[type]||'収入';
+}
+function eventSign(type){return (type==='expense'||type==='repayment')?'-':'+'}
+function monthlyRows(){
+ const keys=new Set([...Object.keys(state.cycles),...state.events.map(e=>e.cycle)]);
+ const ordered=[...keys].filter(Boolean).sort();
+ let debt=0;
+ return ordered.map(k=>{
+   const c=state.cycles[k]||{income:0},events=state.events.filter(e=>e.cycle===k);
+   const salary=Number(c.income||0)+events.filter(e=>e.type==='salary').reduce((a,e)=>a+Number(e.amount||0),0);
+   const extra=events.filter(e=>e.type==='income').reduce((a,e)=>a+Number(e.amount||0),0);
+   const loans=events.filter(e=>e.type==='loan').reduce((a,e)=>a+Number(e.amount||0),0);
+   const expenses=events.filter(e=>e.type==='expense').reduce((a,e)=>a+Number(e.amount||0),0);
+   const repayments=events.filter(e=>e.type==='repayment').reduce((a,e)=>a+Number(e.amount||0),0);
+   debt+=loans-repayments;
+   const opening=openingBalanceForCycle(k);
+   const closing=opening+salary+extra+loans-expenses-repayments;
+   return {key:k,opening,salary,extra,loans,expenses,repayments,closing,debt};
+ }).reverse();
+}
+function renderHistory(){
+ const el=document.getElementById('historyList');el.innerHTML='';
+ if(historyMode==='daily'){
+   [...state.events].sort((a,b)=>new Date(b.date)-new Date(a.date)).forEach(e=>{
+     const d=new Date(e.date),amount=Number(e.amount||0);
+     el.innerHTML+=`<div class="item"><div class="row"><b>${eventLabel(e.type)}</b><b class="${(e.type==='loan')?'danger':''}">${eventSign(e.type)}${currencySymbol()}${yen(amount)}</b></div><div class="small muted">${d.toLocaleString('ja-JP')} · ${e.cycle||'期間未設定'}</div></div>`;
+   });
+ }else{
+   monthlyRows().forEach(r=>{
+     const closeClass=r.closing<0?'danger':'';
+     el.innerHTML+=`<div class="item"><b>${r.key}</b><div class="small muted">月初残高：${currencySymbol()}${yen(r.opening)}</div><div class="small muted">給与：${currencySymbol()}${yen(r.salary)}　臨時収入：${currencySymbol()}${yen(r.extra)}</div><div class="small muted">借入金：<span class="danger">${currencySymbol()}${yen(r.loans)}</span>　支出：${currencySymbol()}${yen(r.expenses)}</div><div class="small muted">借入返済：${currencySymbol()}${yen(r.repayments)}</div><div class="row" style="margin-top:8px"><b>月末残高</b><b class="${closeClass}">${currencySymbol()}${yen(r.closing)}</b></div><div class="row"><span class="small muted">借入残高</span><b class="danger">${currencySymbol()}${yen(r.debt)}</b></div></div>`;
+   });
+ }
+ if(!el.innerHTML)el.innerHTML='<div class="empty">履歴はありません</div>';
+}
 function setHistory(m){historyMode=m;document.getElementById('dailyBtn').classList.toggle('on',m==='daily');document.getElementById('monthlyBtn').classList.toggle('on',m==='monthly');renderHistory()}
-function renderCarry(){const entries=Object.entries(state.cycles).map(([k,c])=>{const out=state.events.filter(e=>e.cycle===k).reduce((a,e)=>a+(e.type==='expense'?e.amount:-e.amount),0);return [k,(c.income||0)-Math.max(0,out)]}).filter(x=>x[1]>0);document.getElementById('carryTotal').textContent=yen(entries.reduce((a,x)=>a+x[1],0));document.getElementById('carryList').innerHTML=entries.sort().reverse().map(x=>`<div class="item row"><span>${x[0].slice(0,7).replace('-','年')}月期</span><b>${currencySymbol()}${yen(x[1])}</b></div>`).join('')||'<div class="empty">繰越実績はありません</div>'}
-function saveStartDay(){state.startDay=Number(document.getElementById('startDay').value);save();render();alert('設定を保存しました。')}
+function renderCarry(){
+ const rows=monthlyRows();
+ const current=balance();
+ document.getElementById('carryTotal').textContent=yen(current);
+ document.getElementById('carryTotal').classList.toggle('danger',current<0);
+ document.getElementById('carryList').innerHTML=rows.map(r=>`<div class="item row"><span>${r.key}</span><b class="${r.closing<0?'danger':''}">${currencySymbol()}${yen(r.closing)}</b></div>`).join('')||'<div class="empty">繰越実績はありません</div>';
+}
+function confirmPaydayCycle(){
+ const day=Number(state.pendingPaydayDay);
+ const effectiveFrom=state.pendingPaydayEffectiveFrom;
+ if(!Number.isInteger(day)||day<1||day>31||!effectiveFrom){alert('先に基本給料日を保存してください。');return;}
+ const today=new Date();today.setHours(0,0,0,0);
+ const scheduled=parseDateKey(effectiveFrom);
+ if(today<scheduled){alert('新しい給与日（'+effectiveFrom+'）になってから、実際の残高を確認してください。');return;}
+ if(today>scheduled){
+   const next=nextPaydayDate(addDays(today,1),day);
+   state.pendingPaydayEffectiveFrom=dateKey(next);
+   save();render();
+   alert('予定日を過ぎているため、残高を過去の日付へさかのぼって登録しないよう、次回の給与日 '+state.pendingPaydayEffectiveFrom+' に延期しました。');
+   return;
+ }
+ const openingByCurrency={};
+ const selectedCurrency=state.currency;
+ const entered=prompt('本日（'+effectiveFrom+'）の新周期開始時点の残高を入力してください。給与を入力して別途加算する場合は、すでに振り込まれた当日の給与額を差し引いた金額にしてください。通帳・財布などで確認してください。','');
+ if(entered===null)return;
+ const cleaned=String(entered).replace(/,/g,'').trim();
+ if(!cleaned||!Number.isFinite(Number(cleaned))){alert('実際の残高を数字で入力してください。新周期への切り替えは行っていません。');return;}
+ openingByCurrency[selectedCurrency]=Number(cleaned);
+ for(const currency of Object.keys(state.ledgers)){
+   if(currency===selectedCurrency)continue;
+   const ledger=state.ledgers[currency];
+   const hasData=Object.keys(ledger.cycles||{}).length>0||(ledger.events||[]).length>0;
+   if(!hasData){openingByCurrency[currency]=0;continue;}
+   const other=prompt('別通貨（'+currency+'）にも記録があります。その通貨の本日時点の実際の残高を入力してください。確認できない場合はキャンセルしてください。','');
+   if(other===null)return;
+   const value=String(other).replace(/,/g,'').trim();
+   if(!value||!Number.isFinite(Number(value))){alert(currency+'の残高が正しくありません。新周期への切り替えは行っていません。');return;}
+   openingByCurrency[currency]=Number(value);
+ }
+ for(const currency of Object.keys(state.ledgers)){
+   const ledger=state.ledgers[currency];
+   if(!Array.isArray(ledger.balanceBaselines))ledger.balanceBaselines=[];
+   ledger.balanceBaselines=ledger.balanceBaselines.filter(x=>x.cycleKey!==effectiveFrom);
+   ledger.balanceBaselines.push({cycleKey:effectiveFrom,amount:openingByCurrency[currency]||0,createdAt:new Date().toISOString()});
+   ledger.balanceBaselines.sort((a,b)=>a.cycleKey.localeCompare(b.cycleKey));
+ }
+ state.paydayDay=day;
+ state.paydayEffectiveFrom=effectiveFrom;
+ delete state.pendingPaydayDay;
+ delete state.pendingPaydayEffectiveFrom;
+ save();render();
+ alert('本日の実際の残高を月初残高として保存し、新しい給与日周期を開始しました。');
+}
+function savePayday(){
+ const day=Number(document.getElementById('paydayDay').value);
+ if(!Number.isInteger(day)||day<1||day>31){alert('給料日を1日〜31日から選択してください。');return;}
+ const effectiveFrom=dateKey(nextPaydayDate(new Date(),day));
+ state.pendingPaydayDay=day;
+ state.pendingPaydayEffectiveFrom=effectiveFrom;
+ save();render();
+ alert('基本給料日を保存しました。新周期は'+effectiveFrom+'に開始予定です。その日になったら、実際の残高を確認して切り替えます。設定しただけでは残高は変更されません。');
+}
 
 function setSize(s){
   state.size=s;
@@ -668,7 +902,10 @@ async function importBackup(input){
       !(Number(imported.startDay)>=1 && Number(imported.startDay)<=31) &&
       Number(imported.startDay)!==99
     ){
-      throw new Error('毎月の起点日の設定が正しくありません。');
+      throw new Error('以前の起点日の設定が正しくありません。');
+    }
+    if(imported.paydayDay!==undefined&&(!Number.isInteger(Number(imported.paydayDay))||Number(imported.paydayDay)<1||Number(imported.paydayDay)>31)){
+      throw new Error('基本給料日の設定が正しくありません。');
     }
 
     if(!imported.ledgers || typeof imported.ledgers!=='object'){
@@ -734,25 +971,22 @@ async function importBackup(input){
   }
 }
 function initApp(){
-  const sel=document.getElementById('startDay');
+ const sel=document.getElementById('paydayDay');
+ if(!sel.options.length){
+   for(let i=1;i<=31;i++)sel.innerHTML+=`<option value="${i}">${i}日</option>`;
+ }
+ if(!state.startDay)state.startDay=new Date().getDate();
+ let migrated=false;
+ if(!Number.isInteger(Number(state.paydayDay))||Number(state.paydayDay)<1||Number(state.paydayDay)>31){
+   state.paydayDay=state.startDay===99?31:Number(state.startDay)||new Date().getDate();
+   migrated=true;
+ }
+ // Existing accounts stay on their legacy cycle until the user confirms
+ // an actual opening balance in savePayday().
 
-  if(!sel.options.length){
-    for(let i=1;i<=31;i++){
-      sel.innerHTML+=`<option value="${i}">${i}日</option>`;
-    }
-    sel.innerHTML+='<option value="99">月末</option>';
-  }
-
-  if(!state.startDay){
-    const d=new Date().getDate();
-    sel.value=d;
-    state.startDay=d;
-  }else{
-    sel.value=state.startDay===99?99:state.startDay;
-  }
-
-  setSize(state.size);
-  render();
+ if(migrated&&KEY)localStorage.setItem(KEY,JSON.stringify(state));
+ setSize(state.size);
+ render();
 }
  (async()=>{
   const {data,error}=await supabaseClient.auth.getSession();
