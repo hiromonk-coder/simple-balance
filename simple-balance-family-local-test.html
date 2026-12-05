@@ -68,6 +68,8 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
 <main>
 <section id="home" class="screen active">
 <div class="cycle" id="cycleLabel"></div><div class="balance"><span class="yen" id="balanceSymbol">¥</span><span id="balance">0</span></div>
+<div id="transactionNotice" class="card small" role="status" aria-live="polite" style="display:none;border-color:#86b99a;background:#f0faf3;color:#185c3b"></div>
+<div class="card" id="recentTransactionsCard"><div class="row"><b>最近の取引</b><span class="small muted">直近5件</span></div><div id="recentTransactions" class="list" style="margin-top:8px"></div><button class="secondary" style="width:100%;margin-top:10px" onclick="go('history')">すべての履歴を見る</button></div>
 <div id="salaryPrompt" class="card" style="display:none;border-color:#e5c58b;background:#fffaf0"><b>給与の入金確認</b><p class="small muted">今周期の給与がまだ登録されていません。実際に入金された金額を確認してから登録してください。</p><button class="primary" style="width:100%" onclick="openSalary()">給与を入力</button></div>
 <div class="actions"><button class="primary" onclick="openSalary()">給与を入力</button><button class="secondary" onclick="openExpense()">支出を入力</button><button class="secondary" onclick="openIncome()">臨時収入を入力</button><button class="danger-action" onclick="openLoan()">借入金を入力</button><button class="danger-action" onclick="openRepayment()">借入返済を入力</button></div>
 </section>
@@ -583,7 +585,7 @@ async function familyLogout(){
 }
 async function syncLogout(){ return familyLogout(); }
   let state={startDay:null,cycles:{},events:[],size:'medium'};
-let input='0', mode='expense', historyMode='daily';
+let input='0', mode='expense', historyMode='daily', commitInProgress=false;
 const CURRENCIES={JPY:{symbol:'¥',locale:'ja-JP'},USD:{symbol:'$',locale:'en-US'},CAD:{symbol:'CA$',locale:'en-CA'},GBP:{symbol:'£',locale:'en-GB'},EUR:{symbol:'€',locale:'de-DE'}};
 const currencySymbol=()=>CURRENCIES[state.currency]?.symbol||'¥';
 const yen=n=>Number(n||0).toLocaleString(CURRENCIES[state.currency]?.locale||'ja-JP',{maximumFractionDigits:0});
@@ -719,6 +721,7 @@ function render(){
  balanceEl.textContent=yen(currentBalance);
  balanceEl.classList.toggle('danger',currentBalance<0);
  renderSalaryPrompt();
+ renderRecentTransactions();
  renderHistory();renderCarry();
  const paydaySelect=document.getElementById('paydayDay');
  if(paydaySelect)paydaySelect.value=state.pendingPaydayDay||state.paydayDay||'';
@@ -752,10 +755,17 @@ function openSalary(){
 }
 function openLoan(){mode='loan';input='0';document.getElementById('modalTitle').textContent='借入金を入力';showModal()}
 function openRepayment(){mode='repayment';input='0';document.getElementById('modalTitle').textContent='借入返済を入力';showModal()}
-function showModal(){document.getElementById('amount').textContent=yen(input);document.getElementById('modal').classList.add('show')}
+function showModal(){
+ commitInProgress=false;
+ const commitButton=document.querySelector('#modal .sheet > .primary');
+ if(commitButton)commitButton.disabled=false;
+ document.getElementById('amount').textContent=yen(input);
+ document.getElementById('modal').classList.add('show');
+}
 function closeModal(){document.getElementById('modal').classList.remove('show')}
 function key(k){input=(input==='0'?k:input+k).slice(0,10);showModal()} function clearKey(){input='0';showModal()} function backspace(){input=input.length>1?input.slice(0,-1):'0';showModal()}
 function commitAmount(){
+ if(commitInProgress)return;
  const n=Number(input);
  if(!Number.isFinite(n)||n<=0)return;
  const c=currentCycle(),k=cycleKey(),now=new Date().toISOString();
@@ -763,15 +773,35 @@ function commitAmount(){
    alert('登録されている借入残高を超える返済額は入力できません。');
    return;
  }
+ const commitButton=document.querySelector('#modal .sheet > .primary');
+ commitInProgress=true;
+ if(commitButton)commitButton.disabled=true;
+ if(mode!=='salary'){
+   const recentDuplicate=state.events.some(e=>e.type===mode&&Number(e.amount)===n&&
+     Number.isFinite(new Date(e.date).getTime())&&
+     Math.abs(Date.now()-new Date(e.date).getTime())<30000);
+   if(recentDuplicate){
+     const proceed=confirm('直前に同じ種類・同じ金額の取引が登録されています。二重登録の可能性があります。もう一度登録しますか？');
+     if(!proceed){
+       commitInProgress=false;
+       if(commitButton)commitButton.disabled=false;
+       return;
+     }
+   }
+ }
+ let notice='';
  if(mode==='salary'){
    const existing=salaryEvent(k);
-   if(existing){existing.amount=n;existing.date=now;}
-   else if(Number(c.income||0)>0){c.income=n;}
-   else state.events.push({id:Date.now(),date:now,cycle:k,type:'salary',amount:n});
+   if(existing){existing.amount=n;existing.date=now;notice='給与を修正しました';}
+   else if(Number(c.income||0)>0){c.income=n;notice='給与を修正しました';}
+   else {state.events.push({id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random()),date:now,cycle:k,type:'salary',amount:n});notice='給与を登録しました';}
  }else{
-   state.events.push({id:Date.now(),date:now,cycle:k,type:mode,amount:n});
+   state.events.push({id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random()),date:now,cycle:k,type:mode,amount:n});
+   notice=eventLabel(mode)+' '+currencySymbol()+yen(n)+' を登録しました';
  }
  save();closeModal();render();
+ const noticeEl=document.getElementById('transactionNotice');
+ if(noticeEl){noticeEl.textContent='✓ '+notice;noticeEl.style.display='block';}
 }
 function eventLabel(type){
  return ({salary:'給与',income:'臨時収入',expense:'支出',loan:'借入金',repayment:'借入返済'})[type]||'収入';
@@ -794,12 +824,22 @@ function monthlyRows(){
    return {key:k,opening,salary,extra,loans,expenses,repayments,closing,debt};
  }).reverse();
 }
+function eventIcon(type){return ({salary:'💴',income:'🎁',expense:'🛍️',loan:'🤝',repayment:'↩️'})[type]||'•';}
+function eventTone(type){return (type==='expense'||type==='repayment')?'#b91c1c':type==='loan'?'#9a3412':'#166534';}
+function eventCardHTML(e){
+ const d=new Date(e.date),amount=Number(e.amount||0);
+ return `<div class="item"><div class="row" style="align-items:center"><div style="display:flex;align-items:center;gap:10px;min-width:0"><span style="width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#f1f5f2;font-size:20px;flex:none">${eventIcon(e.type)}</span><div><b>${eventLabel(e.type)}</b><div class="small muted">${d.toLocaleString('ja-JP')} · 登録済み</div></div></div><b style="color:${eventTone(e.type)};white-space:nowrap">${eventSign(e.type)}${currencySymbol()}${yen(amount)}</b></div></div>`;
+}
+function renderRecentTransactions(){
+ const el=document.getElementById('recentTransactions');if(!el)return;
+ const events=[...state.events].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,5);
+ el.innerHTML=events.map(eventCardHTML).join('')||'<div class="empty">まだ取引はありません</div>';
+}
 function renderHistory(){
  const el=document.getElementById('historyList');el.innerHTML='';
  if(historyMode==='daily'){
    [...state.events].sort((a,b)=>new Date(b.date)-new Date(a.date)).forEach(e=>{
-     const d=new Date(e.date),amount=Number(e.amount||0);
-     el.innerHTML+=`<div class="item"><div class="row"><b>${eventLabel(e.type)}</b><b class="${(e.type==='loan')?'danger':''}">${eventSign(e.type)}${currencySymbol()}${yen(amount)}</b></div><div class="small muted">${d.toLocaleString('ja-JP')} · ${e.cycle||'期間未設定'}</div></div>`;
+     el.innerHTML+=eventCardHTML(e);
    });
  }else{
    monthlyRows().forEach(r=>{
