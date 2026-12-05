@@ -161,6 +161,11 @@ function normalizeFamilyState(saved){
   if(!v.ledgers){v.ledgers={JPY:{cycles:v.cycles||{},events:v.events||[]}};delete v.cycles;delete v.events;}
   v.currency=v.currency||'JPY';
   if(!v.ledgers[v.currency])v.ledgers[v.currency]={cycles:{},events:[]};
+  Object.values(v.ledgers).forEach(ledger=>{
+    if(!ledger.cycles)ledger.cycles={};
+    if(!ledger.events)ledger.events=[];
+    if(!Array.isArray(ledger.balanceBaselines))ledger.balanceBaselines=[];
+  });
   return v;
 }
 function attachLedgerAliases(){
@@ -643,8 +648,12 @@ function cycleNet(k){
  return Number(c.income||0)+state.events.filter(e=>e.cycle===k).reduce((a,e)=>a+eventCashDelta(e),0);
 }
 function openingBalanceForCycle(k){
- return Object.keys(state.cycles).concat(state.events.map(e=>e.cycle)).filter((v,i,a)=>v&&v<k&&a.indexOf(v)===i)
-   .reduce((sum,prior)=>sum+cycleNet(prior),0);
+ const baselines=state.ledgers[state.currency].balanceBaselines||[];
+ const baseline=baselines.filter(x=>x&&x.cycleKey&&x.cycleKey<=k).sort((a,b)=>a.cycleKey.localeCompare(b.cycleKey)).pop();
+ if(!baseline)return 0;
+ const priorKeys=[...new Set(Object.keys(state.cycles).concat(state.events.map(e=>e.cycle)))]
+   .filter(v=>v&&v>=baseline.cycleKey&&v<k);
+ return Number(baseline.amount||0)+priorKeys.reduce((sum,prior)=>sum+cycleNet(prior),0);
 }
 function closingBalanceForCycle(k){return openingBalanceForCycle(k)+cycleNet(k)}
 function balance(){const k=cycleKey();currentCycle();return closingBalanceForCycle(k)}
@@ -753,10 +762,22 @@ function renderCarry(){
 function savePayday(){
  const day=Number(document.getElementById('paydayDay').value);
  if(!Number.isInteger(day)||day<1||day>31){alert('給料日を1日〜31日から選択してください。');return;}
+ const effectiveFrom=dateKey(nextPaydayDate(new Date(),day));
+ const oldKey=cycleKey();
+ const oldBalance=oldKey?balance():0;
+ const entered=prompt('新しい給与日周期の開始日（'+effectiveFrom+'）に引き継ぐ、実際の手元残高を入力してください。\\n現在のアプリ残高を初期値にしています。必要に応じて修正してください。',String(oldBalance));
+ if(entered===null){document.getElementById('paydayDay').value=state.paydayDay||'';return;}
+ const opening=Number(String(entered).replace(/,/g,'').trim());
+ if(!Number.isFinite(opening)){alert('残高は数字で入力してください。給与日の設定は変更していません。');document.getElementById('paydayDay').value=state.paydayDay||'';return;}
+ const ledger=state.ledgers[state.currency];
+ if(!Array.isArray(ledger.balanceBaselines))ledger.balanceBaselines=[];
+ ledger.balanceBaselines=ledger.balanceBaselines.filter(x=>x.cycleKey!==effectiveFrom);
+ ledger.balanceBaselines.push({cycleKey:effectiveFrom,amount:opening,createdAt:new Date().toISOString()});
+ ledger.balanceBaselines.sort((a,b)=>a.cycleKey.localeCompare(b.cycleKey));
  state.paydayDay=day;
- state.paydayEffectiveFrom=dateKey(nextPaydayDate(new Date(),day));
+ state.paydayEffectiveFrom=effectiveFrom;
  save();render();
- alert('基本給料日を保存しました。新しい給与日周期は'+state.paydayEffectiveFrom+'から適用されます。');
+ alert('基本給料日を保存しました。新しい給与日周期は'+state.paydayEffectiveFrom+'から適用されます。切り替え時の月初残高：'+yen(opening));
 }
 
 function setSize(s){
