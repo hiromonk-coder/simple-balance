@@ -50,6 +50,11 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
     <button class="primary" style="width:100%;margin-top:12px" onclick="finishPasswordRecovery()">新しいパスワードを保存</button>
   </div>
   <p id="syncStatus" class="small muted" role="status">ログインが必要です。</p>
+  <div class="gate-actions">
+    <button class="primary" type="button" onclick="familyLogin()">ログイン</button>
+    <button class="secondary" type="button" onclick="familySignUp()">新規登録</button>
+    <button class="secondary" type="button" onclick="sendPasswordRecovery()">パスワードを再設定</button>
+  </div>
 </div>
 
 
@@ -112,7 +117,7 @@ const supabaseClient = window.supabase.createClient(
   {
     auth: {
       detectSessionInUrl: true,
-      flowType: 'implicit',
+      flowType: 'pkce',
       persistSession: true,
       autoRefreshToken: true
     }
@@ -599,9 +604,46 @@ function commitAmount(){
   closeModal();
   render();
 }
-function renderHistory(){const el=document.getElementById('historyList');el.innerHTML='';if(historyMode==='daily'){[...state.events].sort((a,b)=>b.id-a.id).forEach(e=>{const d=new Date(e.date);el.innerHTML+=`<div class="item"><div class="row"><b>${e.type==='expense'?'支出':'収入'}</b><b>${e.type==='expense'?'-':'+'}${currencySymbol()}${yen(e.amount)}</b></div><div class="small muted">${d.toLocaleString('ja-JP')} · ${e.cycle.slice(0,7).replace('-','年')}月期</div></div>`})}else{const sums={};state.events.filter(e=>e.type==='expense').forEach(e=>sums[e.cycle]=(sums[e.cycle]||0)+e.amount);Object.entries(sums).sort().reverse().forEach(([k,v])=>el.innerHTML+=`<div class="item row"><b>${k.slice(0,7).replace('-','年')}月期</b><b>${currencySymbol()}${yen(v)}</b></div>`)}if(!el.innerHTML)el.innerHTML='<div class="empty">履歴はありません</div>'}
+function renderHistory(){
+  const el=document.getElementById('historyList');el.replaceChildren();
+  if(historyMode==='daily'){
+    [...state.events].sort((a,b)=>Number(b.id)-Number(a.id)).forEach(e=>{
+      const item=document.createElement('div');item.className='item';
+      const row=document.createElement('div');row.className='row';
+      const label=document.createElement('b');label.textContent=e.type==='expense'?'支出':'収入';
+      const amount=document.createElement('b');amount.textContent=(e.type==='expense'?'-':'+')+currencySymbol()+yen(e.amount);
+      row.append(label,amount);
+      const detail=document.createElement('div');detail.className='small muted';
+      detail.textContent=new Date(e.date).toLocaleString('ja-JP')+' · '+String(e.cycle).slice(0,7).replace('-','年')+'月期';
+      item.append(row,detail);el.appendChild(item);
+    });
+  }else{
+    const sums={};state.events.filter(e=>e.type==='expense').forEach(e=>sums[e.cycle]=(sums[e.cycle]||0)+e.amount);
+    Object.entries(sums).sort().reverse().forEach(([k,v])=>{
+      const item=document.createElement('div');item.className='item row';
+      const label=document.createElement('b');label.textContent=k.slice(0,7).replace('-','年')+'月期';
+      const amount=document.createElement('b');amount.textContent=currencySymbol()+yen(v);
+      item.append(label,amount);el.appendChild(item);
+    });
+  }
+  if(!el.childElementCount){const empty=document.createElement('div');empty.className='empty';empty.textContent='履歴はありません';el.appendChild(empty);}
+}
 function setHistory(m){historyMode=m;document.getElementById('dailyBtn').classList.toggle('on',m==='daily');document.getElementById('monthlyBtn').classList.toggle('on',m==='monthly');renderHistory()}
-function renderCarry(){const entries=Object.entries(state.cycles).map(([k,c])=>{const out=state.events.filter(e=>e.cycle===k).reduce((a,e)=>a+(e.type==='expense'?e.amount:-e.amount),0);return [k,(c.income||0)-Math.max(0,out)]}).filter(x=>x[1]>0);document.getElementById('carryTotal').textContent=yen(entries.reduce((a,x)=>a+x[1],0));document.getElementById('carryList').innerHTML=entries.sort().reverse().map(x=>`<div class="item row"><span>${x[0].slice(0,7).replace('-','年')}月期</span><b>${currencySymbol()}${yen(x[1])}</b></div>`).join('')||'<div class="empty">繰越実績はありません</div>'}
+function renderCarry(){
+  const entries=Object.entries(state.cycles).map(([k,c])=>{
+    const out=state.events.filter(e=>e.cycle===k).reduce((a,e)=>a+(e.type==='expense'?e.amount:-e.amount),0);
+    return [k,(c.income||0)-Math.max(0,out)];
+  }).filter(x=>x[1]>0);
+  document.getElementById('carryTotal').textContent=yen(entries.reduce((a,x)=>a+x[1],0));
+  const list=document.getElementById('carryList');list.replaceChildren();
+  if(!entries.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='繰越実績はありません';list.appendChild(empty);return;}
+  entries.sort().reverse().forEach(([key,value])=>{
+    const item=document.createElement('div');item.className='item row';
+    const label=document.createElement('span');label.textContent=key.slice(0,7).replace('-','年')+'月期';
+    const amount=document.createElement('b');amount.textContent=currencySymbol()+yen(value);
+    item.append(label,amount);list.appendChild(item);
+  });
+}
 function saveStartDay(){state.startDay=Number(document.getElementById('startDay').value);save();render();alert('設定を保存しました。')}
 
 function setSize(s){
@@ -630,6 +672,48 @@ function exportBackup(){
 }
 
 
+function validCycleKey(value){
+  if(typeof value!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(value))return false;
+  const [y,m,d]=value.split('-').map(Number),date=new Date(y,m-1,d);
+  return date.getFullYear()===y&&date.getMonth()===m-1&&date.getDate()===d;
+}
+function validateAndSanitizeBackupData(raw){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('データ形式が正しくありません。');
+  const allowed=['JPY','USD','CAD','GBP','EUR'];
+  const normalized=normalizeFamilyState(JSON.parse(JSON.stringify(raw)));
+  if(!allowed.includes(normalized.currency))throw new Error('通貨の設定が正しくありません。');
+  const start=normalized.startDay;
+  if(start!==null&&(!Number.isInteger(Number(start))||(!(Number(start)>=1&&Number(start)<=31)&&Number(start)!==99)))throw new Error('毎月の起点日の設定が正しくありません。');
+  if(!['small','medium','large'].includes(normalized.size||'medium'))throw new Error('文字サイズの設定が正しくありません。');
+  if(!normalized.ledgers||typeof normalized.ledgers!=='object'||Array.isArray(normalized.ledgers))throw new Error('家計簿データが見つかりません。');
+  const keys=Object.keys(normalized.ledgers);
+  if(keys.length>5||keys.some(k=>!allowed.includes(k)))throw new Error('通貨別データの形式が正しくありません。');
+  const clean={startDay:start===null?null:Number(start),currency:normalized.currency,size:normalized.size||'medium',ledgers:{}};
+  for(const currency of keys){
+    const ledger=normalized.ledgers[currency];
+    if(!ledger||typeof ledger!=='object'||Array.isArray(ledger)||!Array.isArray(ledger.events)||!ledger.cycles||typeof ledger.cycles!=='object'||Array.isArray(ledger.cycles))throw new Error('家計簿データの形式が正しくありません。');
+    if(ledger.events.length>20000||Object.keys(ledger.cycles).length>2400)throw new Error('記録件数が上限を超えています。');
+    const cycles={};
+    for(const [key,cycle] of Object.entries(ledger.cycles)){
+      if(!validCycleKey(key)||!cycle||typeof cycle!=='object'||Array.isArray(cycle))throw new Error('月別データの形式が正しくありません。');
+      const income=Number(cycle.income||0);
+      if(!Number.isSafeInteger(income)||income<0)throw new Error('収入金額が正しくありません。');
+      cycles[key]={income};
+    }
+    const events=ledger.events.map(event=>{
+      if(!event||typeof event!=='object'||Array.isArray(event))throw new Error('履歴データの形式が正しくありません。');
+      const id=Number(event.id),amount=Number(event.amount);
+      if(!Number.isSafeInteger(id)||id<0||!Number.isSafeInteger(amount)||amount<=0)throw new Error('履歴の金額または識別番号が正しくありません。');
+      if(!['income','expense'].includes(event.type)||typeof event.date!=='string'||event.date.length>40||!Number.isFinite(Date.parse(event.date))||!validCycleKey(event.cycle))throw new Error('履歴の日付または区分が正しくありません。');
+      if(!cycles[event.cycle])cycles[event.cycle]={income:0};
+      return {id,date:event.date,cycle:event.cycle,type:event.type,amount};
+    });
+    clean.ledgers[currency]={cycles,events};
+  }
+  if(!clean.ledgers[clean.currency])clean.ledgers[clean.currency]={cycles:{},events:[]};
+  if(!hasMeaningfulLocalData(clean))throw new Error('収入・支出の記録が含まれていません。');
+  return clean;
+}
 async function importBackup(input){
   try{
     if(!syncUser || !KEY){
@@ -640,6 +724,7 @@ async function importBackup(input){
     const file=input.files && input.files[0];
     if(!file)return;
 
+    if(file.size>2*1024*1024) throw new Error('バックアップファイルが大きすぎます（上限2MB）。');
     const text=await file.text();
     const backup=JSON.parse(text);
 
@@ -653,39 +738,7 @@ async function importBackup(input){
       throw new Error('バックアップ形式が正しくありません。');
     }
 
-    const imported=normalizeFamilyState(
-      JSON.parse(JSON.stringify(backup.data))
-    );
-
-    const allowedCurrencies=['JPY','USD','CAD','GBP','EUR'];
-
-    if(!allowedCurrencies.includes(imported.currency)){
-      throw new Error('通貨の設定が正しくありません。');
-    }
-
-    if(
-      !Number.isInteger(Number(imported.startDay)) ||
-      !(Number(imported.startDay)>=1 && Number(imported.startDay)<=31) &&
-      Number(imported.startDay)!==99
-    ){
-      throw new Error('毎月の起点日の設定が正しくありません。');
-    }
-
-    if(!imported.ledgers || typeof imported.ledgers!=='object'){
-      throw new Error('家計簿データが見つかりません。');
-    }
-
-    for(const ledger of Object.values(imported.ledgers)){
-      if(
-        !ledger ||
-        typeof ledger!=='object' ||
-        !Array.isArray(ledger.events) ||
-        !ledger.cycles ||
-        typeof ledger.cycles!=='object'
-      ){
-        throw new Error('家計簿データの形式が正しくありません。');
-      }
-    }
+    const imported=validateAndSanitizeBackupData(backup.data);
 
     if(!hasMeaningfulLocalData(imported)){
       throw new Error('収入・支出の記録が含まれていません。');
