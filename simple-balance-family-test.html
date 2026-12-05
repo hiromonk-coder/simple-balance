@@ -790,7 +790,7 @@ function confirmPaydayCycle(){
  }
  const openingByCurrency={};
  const selectedCurrency=state.currency;
- const entered=prompt('本日（'+effectiveFrom+'）時点の、'+selectedCurrency+'の実際の手元残高を入力してください。通帳・財布などを確認した金額です。','');
+ const entered=prompt('本日（'+effectiveFrom+'）の新周期開始時点の残高を入力してください。給与を入力して別途加算する場合は、すでに振り込まれた当日の給与額を差し引いた金額にしてください。通帳・財布などで確認してください。','');
  if(entered===null)return;
  const cleaned=String(entered).replace(/,/g,'').trim();
  if(!cleaned||!Number.isFinite(Number(cleaned))){alert('実際の残高を数字で入力してください。新周期への切り替えは行っていません。');return;}
