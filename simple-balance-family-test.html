@@ -769,11 +769,17 @@ function savePayday(){
  if(entered===null){document.getElementById('paydayDay').value=state.paydayDay||'';return;}
  const opening=Number(String(entered).replace(/,/g,'').trim());
  if(!Number.isFinite(opening)){alert('残高は数字で入力してください。給与日の設定は変更していません。');document.getElementById('paydayDay').value=state.paydayDay||'';return;}
- const ledger=state.ledgers[state.currency];
- if(!Array.isArray(ledger.balanceBaselines))ledger.balanceBaselines=[];
- ledger.balanceBaselines=ledger.balanceBaselines.filter(x=>x.cycleKey!==effectiveFrom);
- ledger.balanceBaselines.push({cycleKey:effectiveFrom,amount:opening,createdAt:new Date().toISOString()});
- ledger.balanceBaselines.sort((a,b)=>a.cycleKey.localeCompare(b.cycleKey));
+ const selectedCurrency=state.currency;
+ for(const currency of Object.keys(state.ledgers)){
+   state.currency=currency;
+   const ledger=state.ledgers[currency];
+   const amount=currency===selectedCurrency?opening:(oldKey?closingBalanceForCycle(oldKey):0);
+   if(!Array.isArray(ledger.balanceBaselines))ledger.balanceBaselines=[];
+   ledger.balanceBaselines=ledger.balanceBaselines.filter(x=>x.cycleKey!==effectiveFrom);
+   ledger.balanceBaselines.push({cycleKey:effectiveFrom,amount,createdAt:new Date().toISOString()});
+   ledger.balanceBaselines.sort((a,b)=>a.cycleKey.localeCompare(b.cycleKey));
+ }
+ state.currency=selectedCurrency;
  state.paydayDay=day;
  state.paydayEffectiveFrom=effectiveFrom;
  save();render();
