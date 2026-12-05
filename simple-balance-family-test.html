@@ -560,7 +560,9 @@ function dateKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2
 function parseDateKey(k){const a=String(k||'').split('-').map(Number);return a.length===3&&a.every(Number.isFinite)?new Date(a[0],a[1]-1,a[2]):null}
 function addDays(d,n){return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n)}
 function nthWeekday(year,month,weekday,n){const first=new Date(year,month,1);return 1+((weekday-first.getDay()+7)%7)+(n-1)*7}
+const JP_HOLIDAY_CACHE=Object.create(null);
 function jpNationalHolidaySet(year){
+ if(JP_HOLIDAY_CACHE[year])return JP_HOLIDAY_CACHE[year];
  const set=new Set();
  const add=(m,d)=>set.add(dateKey(new Date(year,m,d)));
  add(0,1); add(0,nthWeekday(year,0,1,2));
@@ -579,11 +581,11 @@ function jpNationalHolidaySet(year){
      set.add(dateKey(sub));
    }
  }
- for(let day=2;day<=29;day++){
-   const d=new Date(year,0,day);
+ for(let d=new Date(year,0,2),end=new Date(year,11,31);d<end;d=addDays(d,1)){
    const before=dateKey(addDays(d,-1)),after=dateKey(addDays(d,1)),key=dateKey(d);
    if(!set.has(key)&&set.has(before)&&set.has(after))set.add(key);
  }
+ JP_HOLIDAY_CACHE[year]=set;
  return set;
 }
 function isJapaneseHoliday(d){
