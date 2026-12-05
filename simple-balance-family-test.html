@@ -744,9 +744,11 @@ function renderHistory(){
 }
 function setHistory(m){historyMode=m;document.getElementById('dailyBtn').classList.toggle('on',m==='daily');document.getElementById('monthlyBtn').classList.toggle('on',m==='monthly');renderHistory()}
 function renderCarry(){
- const entries=Object.keys(state.cycles).map(k=>[k,cycleNet(k)]).filter(x=>x[1]>0);
- document.getElementById('carryTotal').textContent=yen(entries.reduce((a,x)=>a+x[1],0));
- document.getElementById('carryList').innerHTML=entries.sort().reverse().map(x=>`<div class="item row"><span>${x[0]}</span><b>${currencySymbol()}${yen(x[1])}</b></div>`).join('')||'<div class="empty">繰越実績はありません</div>';
+ const rows=monthlyRows();
+ const current=balance();
+ document.getElementById('carryTotal').textContent=yen(current);
+ document.getElementById('carryTotal').classList.toggle('danger',current<0);
+ document.getElementById('carryList').innerHTML=rows.map(r=>`<div class="item row"><span>${r.key}</span><b class="${r.closing<0?'danger':''}">${currencySymbol()}${yen(r.closing)}</b></div>`).join('')||'<div class="empty">繰越実績はありません</div>';
 }
 function savePayday(){
  const day=Number(document.getElementById('paydayDay').value);
