@@ -115,9 +115,6 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
 <div id="menu" class="menu" onclick="closeMenu(event)"><div class="drawer" onclick="event.stopPropagation()"><h2>メニュー</h2><button onclick="go('home')">残高</button><button onclick="go('history')">履歴</button><button onclick="go('carry')">繰越金</button><button onclick="go('settings')">設定</button></div></div>
 <!-- Local test: external Supabase SDK intentionally omitted. -->
 <script>
-const __today = new __NativeDate();
-document.getElementById('testDate').value = __today.getFullYear()+'-'+String(__today.getMonth()+1).padStart(2,'0')+'-'+String(__today.getDate()).padStart(2,'0');
-document.getElementById('testDateLabel').textContent = document.getElementById('testDate').value;
 // LOCAL TEST HARNESS: deterministic clock and an in-memory Supabase stub.
 // This page never loads the Supabase SDK and never contacts the production project.
 const __NativeDate = Date;
@@ -153,6 +150,10 @@ const __fakeSupabase = {
 };
 window.supabase = {createClient(){return __fakeSupabase;}};
 const supabaseClient = window.supabase.createClient();
+const __today = new __NativeDate();
+document.getElementById('testDate').value = __today.getFullYear()+'-'+String(__today.getMonth()+1).padStart(2,'0')+'-'+String(__today.getDate()).padStart(2,'0');
+document.getElementById('testDateLabel').textContent = document.getElementById('testDate').value;
+
 supabaseClient.auth.onAuthStateChange((event, session) => {
   if(event === 'PASSWORD_RECOVERY'){
     const gate = document.getElementById('familyGate');
