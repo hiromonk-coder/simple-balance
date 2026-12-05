@@ -123,6 +123,9 @@ class __TestDate extends __NativeDate {
   constructor(...args){ super(...(args.length ? args : [__testClock.getTime()])); }
   static now(){ return __testClock.getTime(); }
 }
+const __today = new __NativeDate();
+document.getElementById('testDate').value = __today.getFullYear()+'-'+String(__today.getMonth()+1).padStart(2,'0')+'-'+String(__today.getDate()).padStart(2,'0');
+document.getElementById('testDateLabel').textContent = document.getElementById('testDate').value;
 window.Date = __TestDate;
 window.__setTestDate = value => {
   const d = new __NativeDate(value + 'T12:00:00');
@@ -150,9 +153,6 @@ const __fakeSupabase = {
 };
 window.supabase = {createClient(){return __fakeSupabase;}};
 const supabaseClient = window.supabase.createClient();
-const __today = new __NativeDate();
-document.getElementById('testDate').value = __today.getFullYear()+'-'+String(__today.getMonth()+1).padStart(2,'0')+'-'+String(__today.getDate()).padStart(2,'0');
-document.getElementById('testDateLabel').textContent = document.getElementById('testDate').value;
 
 supabaseClient.auth.onAuthStateChange((event, session) => {
   if(event === 'PASSWORD_RECOVERY'){
