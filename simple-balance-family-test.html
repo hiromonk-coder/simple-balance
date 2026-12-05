@@ -63,7 +63,7 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
 </section>
 <section id="history" class="screen"><h2>履歴</h2><div class="toggle"><button id="dailyBtn" class="on" onclick="setHistory('daily')">日単位</button><button id="monthlyBtn" onclick="setHistory('monthly')">月単位</button></div><div id="historyList" class="list"></div></section>
 <section id="carry" class="screen"><h2>繰越金</h2><div class="card"><div class="muted">累積額</div><div class="bigtotal"><span id="carrySymbol">¥</span><span id="carryTotal">0</span></div></div><div class="card"><div class="muted">月別実績</div><div id="carryList" class="list"></div></div></section>
-<section id="settings" class="screen"><h2>設定</h2><div class="card"><label for="currencySelect">使用する通貨</label><select id="currencySelect" onchange="changeCurrency()"><option value="JPY">日本円（JPY・¥）</option><option value="USD">米ドル（USD・$）</option><option value="CAD">カナダドル（CAD・CA$）</option><option value="GBP">英ポンド（GBP・£）</option><option value="EUR">ユーロ（EUR・€）</option></select><p class="small muted">通貨ごとに家計簿データを分けて保存します。通貨を切り替えても、金額の自動換算は行いません。</p></div><div class="card"><label for="paydayDay">基本給料日</label><select id="paydayDay"></select><p class="small muted">毎月の給与振込予定日を設定します。29日・30日・31日は、その日がない月には月末を基準にします。土日・祝日・銀行休業日に当たる場合は、直前の銀行営業日に調整します。</p><p class="small muted" id="paydayEffectiveNote"></p><button class="primary" style="margin-top:12px;width:100%" onclick="savePayday()">給与日を保存</button></div><div class="card"><label>文字サイズ</label><div class="toggle" id="sizeToggle"><button onclick="setSize('small')">小</button><button onclick="setSize('medium')">中</button><button onclick="setSize('large')">大</button></div></div><div class="card">
+<section id="settings" class="screen"><h2>設定</h2><div class="card"><label for="currencySelect">使用する通貨</label><select id="currencySelect" onchange="changeCurrency()"><option value="JPY">日本円（JPY・¥）</option><option value="USD">米ドル（USD・$）</option><option value="CAD">カナダドル（CAD・CA$）</option><option value="GBP">英ポンド（GBP・£）</option><option value="EUR">ユーロ（EUR・€）</option></select><p class="small muted">通貨ごとに家計簿データを分けて保存します。通貨を切り替えても、金額の自動換算は行いません。</p></div><div class="card"><label for="paydayDay">基本給料日</label><select id="paydayDay"></select><p class="small muted">毎月の給与振込予定日を設定します。29日・30日・31日は、その日がない月には月末を基準にします。土日・祝日・銀行休業日に当たる場合は、直前の銀行営業日に調整します。</p><p class="small muted" id="paydayEffectiveNote"></p><p class="small muted" id="paydayTransitionStatus"></p><button class="primary" style="margin-top:12px;width:100%" onclick="savePayday()">給与日を保存</button><button class="secondary" id="confirmPaydayButton" style="display:none;margin-top:8px;width:100%" onclick="confirmPaydayCycle()">本日の実際の残高を確認して新周期を開始</button></div><div class="card"><label>文字サイズ</label><div class="toggle" id="sizeToggle"><button onclick="setSize('small')">小</button><button onclick="setSize('medium')">中</button><button onclick="setSize('large')">大</button></div></div><div class="card">
 
 <div class="card" id="syncCard">
   <label>家族アカウント・クラウド同期</label>
@@ -633,7 +633,9 @@ function legacyCycleStart(d){
 }
 function cycleStart(d=new Date()){
  const effective=parseDateKey(state.paydayEffectiveFrom);
- if(!state.paydayDay||!effective||d<effective)return legacyCycleStart(d);
+ const baselines=state.ledgers[state.currency].balanceBaselines||[];
+ const confirmed=!!(effective&&baselines.some(x=>x&&x.cycleKey===dateKey(effective)));
+ if(!state.paydayDay||!effective||d<effective||!confirmed)return legacyCycleStart(d);
  const months=[-1,0,1].map(offset=>new Date(d.getFullYear(),d.getMonth()+offset,1));
  const candidates=months.map(m=>adjustedPayday(m.getFullYear(),m.getMonth(),state.paydayDay))
    .filter(x=>x>=effective&&x<=d).sort((a,b)=>b-a);
@@ -676,9 +678,22 @@ function render(){
  renderSalaryPrompt();
  renderHistory();renderCarry();
  const paydaySelect=document.getElementById('paydayDay');
- if(paydaySelect)paydaySelect.value=state.paydayDay||'';
+ if(paydaySelect)paydaySelect.value=state.pendingPaydayDay||state.paydayDay||'';
  const note=document.getElementById('paydayEffectiveNote');
- if(note&&state.paydayEffectiveFrom)note.textContent='新しい給与日周期の適用開始日：'+state.paydayEffectiveFrom;
+ if(note){
+   const pending=!!state.pendingPaydayDay&&!!state.pendingPaydayEffectiveFrom;
+   const date=pending?state.pendingPaydayEffectiveFrom:state.paydayEffectiveFrom;
+   note.textContent=date?(pending?'次回から適用する給与日周期：':'現在の給与日周期：')+date:'給与日周期はまだ開始していません。';
+ }
+ const status=document.getElementById('paydayTransitionStatus');
+ const confirmButton=document.getElementById('confirmPaydayButton');
+ if(status&&confirmButton){
+   const pendingDate=parseDateKey(state.pendingPaydayEffectiveFrom);
+   const today=new Date();today.setHours(0,0,0,0);
+   const due=!!(pendingDate&&pendingDate<=today);
+   confirmButton.style.display=due?'block':'none';
+   status.textContent=!pendingDate?'給与日を保存すると、次の給与日に実際の残高を確認して新周期を開始できます。':due?'新周期の開始日です。実際の残高を確認するまで、旧周期のままです。':state.pendingPaydayEffectiveFrom+'に新周期へ切り替える予定です。';
+ }
  document.getElementById('currencySelect').value=state.currency;
 }
 function openMenu(){document.getElementById('menu').classList.add('show')} function closeMenu(){document.getElementById('menu').classList.remove('show')}
@@ -759,28 +774,36 @@ function renderCarry(){
  document.getElementById('carryTotal').classList.toggle('danger',current<0);
  document.getElementById('carryList').innerHTML=rows.map(r=>`<div class="item row"><span>${r.key}</span><b class="${r.closing<0?'danger':''}">${currencySymbol()}${yen(r.closing)}</b></div>`).join('')||'<div class="empty">繰越実績はありません</div>';
 }
-function savePayday(){
- const day=Number(document.getElementById('paydayDay').value);
- if(!Number.isInteger(day)||day<1||day>31){alert('給料日を1日〜31日から選択してください。');return;}
- const effectiveFrom=dateKey(nextPaydayDate(new Date(),day));
- const selectedCurrency=state.currency;
+function confirmPaydayCycle(){
+ const day=Number(state.pendingPaydayDay);
+ const effectiveFrom=state.pendingPaydayEffectiveFrom;
+ if(!Number.isInteger(day)||day<1||day>31||!effectiveFrom){alert('先に基本給料日を保存してください。');return;}
+ const today=new Date();today.setHours(0,0,0,0);
+ const scheduled=parseDateKey(effectiveFrom);
+ if(today<scheduled){alert('新しい給与日（'+effectiveFrom+'）になってから、実際の残高を確認してください。');return;}
+ if(today>scheduled){
+   const next=nextPaydayDate(addDays(today,1),day);
+   state.pendingPaydayEffectiveFrom=dateKey(next);
+   save();render();
+   alert('予定日を過ぎているため、残高を過去の日付へさかのぼって登録しないよう、次回の給与日 '+state.pendingPaydayEffectiveFrom+' に延期しました。');
+   return;
+ }
  const openingByCurrency={};
- const entered=prompt('新しい給与日周期の開始日（'+effectiveFrom+'）に引き継ぐ、実際の手元残高を入力してください。\n古い履歴から計算した残高は実際の残高と異なる場合があるため、通帳・財布などで確認した金額を入力してください。','');
- if(entered===null){document.getElementById('paydayDay').value=state.paydayDay||'';return;}
+ const selectedCurrency=state.currency;
+ const entered=prompt('本日（'+effectiveFrom+'）時点の、'+selectedCurrency+'の実際の手元残高を入力してください。通帳・財布などを確認した金額です。','');
+ if(entered===null)return;
  const cleaned=String(entered).replace(/,/g,'').trim();
- if(!cleaned){alert('実際の手元残高を入力してください。給与日の設定は変更していません。');document.getElementById('paydayDay').value=state.paydayDay||'';return;}
- const opening=Number(cleaned);
- if(!Number.isFinite(opening)){alert('残高は数字で入力してください。給与日の設定は変更していません。');document.getElementById('paydayDay').value=state.paydayDay||'';return;}
- openingByCurrency[selectedCurrency]=opening;
+ if(!cleaned||!Number.isFinite(Number(cleaned))){alert('実際の残高を数字で入力してください。新周期への切り替えは行っていません。');return;}
+ openingByCurrency[selectedCurrency]=Number(cleaned);
  for(const currency of Object.keys(state.ledgers)){
    if(currency===selectedCurrency)continue;
    const ledger=state.ledgers[currency];
    const hasData=Object.keys(ledger.cycles||{}).length>0||(ledger.events||[]).length>0;
    if(!hasData){openingByCurrency[currency]=0;continue;}
-   const other=prompt('別通貨（'+currency+'）にも記録があります。新しい周期へ引き継ぐ実際の残高を入力してください。\n確認できない場合はキャンセルして、後から設定してください。','');
-   if(other===null){document.getElementById('paydayDay').value=state.paydayDay||'';return;}
+   const other=prompt('別通貨（'+currency+'）にも記録があります。その通貨の本日時点の実際の残高を入力してください。確認できない場合はキャンセルしてください。','');
+   if(other===null)return;
    const value=String(other).replace(/,/g,'').trim();
-   if(!value||!Number.isFinite(Number(value))){alert(currency+'の残高が正しくありません。給与日の設定は変更していません。');document.getElementById('paydayDay').value=state.paydayDay||'';return;}
+   if(!value||!Number.isFinite(Number(value))){alert(currency+'の残高が正しくありません。新周期への切り替えは行っていません。');return;}
    openingByCurrency[currency]=Number(value);
  }
  for(const currency of Object.keys(state.ledgers)){
@@ -792,8 +815,19 @@ function savePayday(){
  }
  state.paydayDay=day;
  state.paydayEffectiveFrom=effectiveFrom;
+ delete state.pendingPaydayDay;
+ delete state.pendingPaydayEffectiveFrom;
  save();render();
- alert('基本給料日を保存しました。新しい給与日周期は'+state.paydayEffectiveFrom+'から適用されます。切り替え時の月初残高：'+yen(opening));
+ alert('本日の実際の残高を月初残高として保存し、新しい給与日周期を開始しました。');
+}
+function savePayday(){
+ const day=Number(document.getElementById('paydayDay').value);
+ if(!Number.isInteger(day)||day<1||day>31){alert('給料日を1日〜31日から選択してください。');return;}
+ const effectiveFrom=dateKey(nextPaydayDate(new Date(),day));
+ state.pendingPaydayDay=day;
+ state.pendingPaydayEffectiveFrom=effectiveFrom;
+ save();render();
+ alert('基本給料日を保存しました。新周期は'+effectiveFrom+'に開始予定です。その日になったら、実際の残高を確認して切り替えます。設定しただけでは残高は変更されません。');
 }
 
 function setSize(s){
