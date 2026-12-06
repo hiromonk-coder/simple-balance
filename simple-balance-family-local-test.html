@@ -826,9 +826,25 @@ function monthlyRows(){
 }
 function eventIcon(type){return ({salary:'💴',income:'🎁',expense:'🛍️',loan:'🤝',repayment:'↩️'})[type]||'•';}
 function eventTone(type){return (type==='expense'||type==='repayment')?'#b91c1c':type==='loan'?'#9a3412':'#166534';}
-function eventCardHTML(e){
+function eventCardHTML(e,allowDelete=false){
  const d=new Date(e.date),amount=Number(e.amount||0);
- return `<div class="item"><div class="row" style="align-items:center"><div style="display:flex;align-items:center;gap:10px;min-width:0"><span style="width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#f1f5f2;font-size:20px;flex:none">${eventIcon(e.type)}</span><div><b>${eventLabel(e.type)}</b><div class="small muted">${d.toLocaleString('ja-JP')} · 登録済み</div></div></div><b style="color:${eventTone(e.type)};white-space:nowrap">${eventSign(e.type)}${currencySymbol()}${yen(amount)}</b></div></div>`;
+ const deleteButton=allowDelete&&e.type==='repayment'&&e.id
+  ? `<button type="button" onclick="deleteDuplicateRepayment('${encodeURIComponent(String(e.id))}')" style="margin-top:10px;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:8px;padding:7px 10px;font-weight:600">この返済1件を取り消す</button>`
+  : '';
+ return `<div class="item"><div class="row" style="align-items:center"><div style="display:flex;align-items:center;gap:10px;min-width:0"><span style="width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#f1f5f2;font-size:20px;flex:none">${eventIcon(e.type)}</span><div><b>${eventLabel(e.type)}</b><div class="small muted">${d.toLocaleString('ja-JP')} · 登録済み</div></div></div><b style="color:${eventTone(e.type)};white-space:nowrap">${eventSign(e.type)}${currencySymbol()}${yen(amount)}</b></div>${deleteButton}</div>`;
+}
+function deleteDuplicateRepayment(encodedId){
+ const id=decodeURIComponent(String(encodedId||''));
+ const index=state.events.findIndex(e=>String(e.id||'')===id&&e.type==='repayment');
+ if(index<0){alert('対象の借入返済が見つかりません。データは変更していません。');return;}
+ const target=state.events[index];
+ const d=new Date(target.date);
+ const detail=d.toLocaleString('ja-JP')+' · 借入返済 '+currencySymbol()+yen(target.amount);
+ if(!confirm('次の借入返済記録を1件だけ取り消します。\\n\\n'+detail+'\\n\\nもう1件の借入返済記録や、ほかの取引は変更しません。よろしいですか？'))return;
+ state.events.splice(index,1);
+ save();
+ render();
+ alert('選択した借入返済1件を取り消しました。残りの取引記録は保持されています。');
 }
 function renderRecentTransactions(){
  const el=document.getElementById('recentTransactions');if(!el)return;
@@ -839,7 +855,7 @@ function renderHistory(){
  const el=document.getElementById('historyList');el.innerHTML='';
  if(historyMode==='daily'){
    [...state.events].sort((a,b)=>new Date(b.date)-new Date(a.date)).forEach(e=>{
-     el.innerHTML+=eventCardHTML(e);
+     el.innerHTML+=eventCardHTML(e,true);
    });
  }else{
    monthlyRows().forEach(r=>{
