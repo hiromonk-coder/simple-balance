@@ -104,7 +104,7 @@ as $family_payload$
 $family_payload$;
 revoke all on function private.family_payload_without_event(jsonb, text) from public, anon, authenticated;
 
-create or replace function public.admin_save_family_user_data(
+create or replace function private.admin_save_family_user_data_internal(
   p_target_user_id uuid, p_payload jsonb, p_expected_revision bigint,
   p_action text, p_event_id text
 )
@@ -257,9 +257,24 @@ begin
   return query select true, v_revision, v_updated_at;
 end;
 $$;
+revoke all on function private.admin_save_family_user_data_internal(uuid, jsonb, bigint, text, text) from public, anon;
+grant execute on function private.admin_save_family_user_data_internal(uuid, jsonb, bigint, text, text) to authenticated;
+
+-- The exposed public RPC is SECURITY INVOKER only. Privileged work remains
+-- inside the non-exposed private schema and checks auth.uid() itself.
+create or replace function public.admin_save_family_user_data(
+  p_target_user_id uuid, p_payload jsonb, p_expected_revision bigint,
+  p_action text, p_event_id text
+)
+returns table(ok boolean, revision bigint, updated_at timestamptz)
+language sql
+security invoker
+set search_path = ''
+as $wrapper$
+  select * from private.admin_save_family_user_data_internal($1, $2, $3, $4, $5);
+$wrapper$;
 revoke all on function public.admin_save_family_user_data(uuid, jsonb, bigint, text, text) from public, anon;
 grant execute on function public.admin_save_family_user_data(uuid, jsonb, bigint, text, text) to authenticated;
 
--- Controlled owner-only seed step required; this draft intentionally grants nobody admin access.
--- Add exactly the four family accounts; only the designated administrator gets member_role='admin'.
--- Do not add the historical hinabon11 test account.
+grant execute on function public.admin_save_family_user_data(uuid, jsonb, bigint, text, text) to authenticated;
+
