@@ -96,6 +96,10 @@ begin
   if (select private.is_family_admin()) then
     v_action := coalesce(nullif(current_setting('app.family_admin_action', true), ''), 'admin_update');
     v_event_id := nullif(current_setting('app.family_admin_event_id', true), '');
+    if old.user_id <> (select auth.uid())
+       and v_action not in ('edit_transaction', 'delete_transaction') then
+      raise exception 'Changes to another member must use the guarded administrator RPC';
+    end if;
     insert into public.family_admin_audit (
       actor_user_id, target_user_id, action, event_id,
       old_revision, new_revision, before_payload, after_payload
