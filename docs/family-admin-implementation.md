@@ -4,7 +4,7 @@
 - Each ordinary family member sees only their own ledger and transaction history.
 - The designated administrator can inspect the four enrolled family members and correct transactions.
 - Corrections cover date, amount, and transaction type. The cycle is recalculated using the target member's own payday setting.
-- Deletion is a separate administrator-only action. A confirmation preview identifies the date, transaction type, and amount; the operation is recorded in the audit log.
+- Deletion is a separate administrator-only action. A confirmation preview identifies the target member, currency, date, transaction type, and amount; the operation is recorded in the audit log.
 - Supported transaction types are salary, extra income, expense, loan, and loan repayment.
 - Administrator changes use revision checks to reject stale data rather than overwrite a newer update.
 

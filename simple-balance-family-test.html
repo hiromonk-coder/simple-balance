@@ -648,13 +648,13 @@ async function adminEditTransaction(member,row,payload,currency,event){
   target.cycle=cycle;
   target.type=typeOptions[Number(typeValue)-1];
   target.amount=amount;
-  if(!confirm('次の内容に訂正します。\\n'+dateValue+' / '+adminEventLabel(target.type)+' / '+amount.toLocaleString('ja-JP')+'\\n実行しますか？'))return;
+  if(!confirm('次の内容に訂正します。\\n対象：'+(member.display_name||member.email)+'\\n通貨：'+currency+'\\n'+dateValue+' / '+adminEventLabel(target.type)+' / '+amount.toLocaleString('ja-JP')+'\\n実行しますか？'))return;
   await adminSubmitTransactionChange(member,row,next,event.id,'edit_transaction');
 }
 async function adminDeleteTransaction(member,row,payload,currency,event){
   const date=String(event.date||'').slice(0,10);
   const type=adminEventLabel(event.type);
-  if(!confirm('この取引を削除します。\\n'+date+' / '+type+' / '+Number(event.amount||0).toLocaleString('ja-JP')+'\\n削除後は監査記録に残ります。実行しますか？'))return;
+  if(!confirm('この取引を削除します。\\n対象：'+(member.display_name||member.email)+'\\n通貨：'+currency+'\\n'+date+' / '+type+' / '+Number(event.amount||0).toLocaleString('ja-JP')+'\\n削除後は監査記録に残ります。実行しますか？'))return;
   const next=JSON.parse(JSON.stringify(payload));
   const ledger=next.ledgers&&next.ledgers[currency];
   if(!ledger){alert('削除対象の通貨データがありません。');return;}
