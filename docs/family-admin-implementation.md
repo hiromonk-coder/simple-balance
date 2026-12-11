@@ -46,7 +46,7 @@
 - Each family member creates their own account with their own email address and password. The administrator does not manually create member accounts.
 - An active administrator can issue a one-use invitation. The same high-entropy token is available as a shareable URL, a manual invitation code, and a QR code encoding the URL.
 - The application UI sets a seven-day expiry. The database RPC enforces an expiry between one hour and 30 days, one redemption, and administrator-only issuance/revocation.
-- The raw token is generated with the browser Web Crypto API. Only its SHA-256 hash is stored in the database. Redemption requires an authenticated account with a verified email address.
+- The raw token is generated with the browser Web Crypto API. Only its SHA-256 hash is stored in the database. Redemption requires an authenticated account with a verified email address. The token is temporarily retained in that browser until email confirmation completes, so the confirmation redirect can remain the existing exact application URL. If the confirmation link is opened on a different device/browser, the user can paste the invitation code from the original invitation message before logging in.
 - A redeemed invitation creates an ordinary active family membership. The joining user cannot assign themselves administrator privileges. Existing active memberships continue to sign in without a new invitation.
 - The administrator can review issued invitations and revoke unused invitations. Used, expired, and revoked invitations are shown as such.
 - The administrator copies the generated URL or code and sends it through their preferred email or messaging app. This release does not automatically send email. The QR code is displayed for scanning.
