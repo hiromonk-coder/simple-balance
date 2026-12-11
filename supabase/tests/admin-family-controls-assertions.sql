@@ -86,15 +86,18 @@ begin
   if v_ok is distinct from false then
     raise exception 'FAIL: stale revision was not rejected';
   end if;
-  -- Even a forged custom GUC must not turn a direct UPDATE into an audited
-  -- administrator transaction. Only the SECURITY DEFINER RPC may write it.
+  -- Client-forged GUC values cannot create fake audit entries. Even an
+  -- administrator's ordinary self-row update is not logged as a transaction edit.
   perform set_config('app.family_admin_action','edit_transaction',true);
   perform set_config('app.family_admin_event_id','b1',true);
-  begin
-    update public.family_user_data set payload = payload
-    where user_id='00000000-0000-0000-0000-000000000003';
-    if found then raise exception 'FAIL: direct cross-member update bypassed admin RPC'; end if;
-  end;
+  update public.family_user_data set payload = payload
+  where user_id='00000000-0000-0000-0000-000000000001';
+  if (select count(*) from public.family_admin_audit) <> 2 then
+    raise exception 'FAIL: forged custom GUC created a fake audit record';
+  end if;
+  update public.family_user_data set payload = payload
+  where user_id='00000000-0000-0000-0000-000000000003';
+  if found then raise exception 'FAIL: direct cross-member update bypassed admin RPC'; end if;
   perform set_config('app.family_admin_action','',true);
   perform set_config('app.family_admin_event_id','',true);
 end $admin_guard$;
