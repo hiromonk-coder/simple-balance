@@ -140,7 +140,8 @@ as $
     true
   );
 $;
-revoke all on function private.family_payload_without_event(jsonb, text) from public, anon, authenticated;
+revoke all on function private.family_payload_without_event(jsonb, text) from public, anon;
+grant execute on function private.family_payload_without_event(jsonb, text) to authenticated;
 
 create or replace function public.admin_save_family_user_data(
   p_target_user_id uuid, p_payload jsonb, p_expected_revision bigint,
@@ -212,12 +213,12 @@ begin
   if p_action = 'edit_transaction' then
     for v_ledger in select value from jsonb_each(coalesce(v_old_payload->'ledgers', '{}'::jsonb)) loop
       if jsonb_typeof(v_ledger->'events') = 'array' then
-        select e into v_old_event from jsonb_array_elements(v_ledger->'events') e where e->>'id' = p_event_id;
+        select x.e into v_old_event from jsonb_array_elements(v_ledger->'events') as x(e) where x.e->>'id' = p_event_id;
       end if;
     end loop;
     for v_ledger in select value from jsonb_each(coalesce(p_payload->'ledgers', '{}'::jsonb)) loop
       if jsonb_typeof(v_ledger->'events') = 'array' then
-        select e into v_new_event from jsonb_array_elements(v_ledger->'events') e where e->>'id' = p_event_id;
+        select x.e into v_new_event from jsonb_array_elements(v_ledger->'events') as x(e) where x.e->>'id' = p_event_id;
       end if;
     end loop;
     -- ID and any future metadata remain immutable. Only date, cycle, type,
