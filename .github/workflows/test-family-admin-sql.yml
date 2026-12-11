@@ -27,5 +27,14 @@ jobs:
         run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/admin-family-controls-fixture.sql
       - name: Apply administrator SQL draft to disposable database
         run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211131000_family_admin_controls.sql
+      - name: Seed four synthetic family members using the guarded template
+        run: |
+          sed \
+            -e 's/<ADMIN_ACCOUNT_EMAIL>/admin@example.test/g' \
+            -e 's/<MEMBER_1_EMAIL>/member1@example.test/g' \
+            -e 's/<MEMBER_2_EMAIL>/member2@example.test/g' \
+            -e 's/<MEMBER_3_EMAIL>/member3@example.test/g' \
+            supabase/seed-family-members.template.sql > /tmp/seed-family.sql
+          psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f /tmp/seed-family.sql
       - name: Verify member isolation, admin edits, deletion, and audit
         run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/admin-family-controls-assertions.sql
