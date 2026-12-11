@@ -80,10 +80,10 @@ begin
   begin
     perform * from public.admin_save_family_user_data(
       '00000000-0000-0000-0000-000000000003',
-      '{"ledgers":{"JPY":{"events":[{"id":"b1","date":"2026-12-04","cycle":"2026-12-01","type":"expense","amount":999}]}}}',
+      '{"ledgers":{"JPY":{"events":[{"id":"b1","date":"2026-12-04","cycle":"2026-12-01","type":"expense","amount":3}]}},"unrelated_settings":{"startDay":99}',
       1,'edit_transaction','b1'
     );
-    raise exception 'FAIL: admin RPC allowed unrelated event edit';
+    raise exception 'FAIL: admin RPC allowed unrelated payload edit';
   exception when others then
     if sqlerrm = 'FAIL: admin RPC allowed unrelated event edit' then raise; end if;
   end;
