@@ -997,4 +997,15 @@ function initApp(){
   const {data,error}=await supabaseClient.auth.getSession();
 
   if(error){
-    syncStatus('ログイン状態を確認できませんでした。ログインしてください。');
+    syncStatus('ログイン状態を確認できませんでした。ログインしてください。');    return;
+  }
+
+  if(data.session && data.session.user){
+    await familyLoadUser(data.session.user);
+  }else if(!appInitialized){
+    syncStatus('メールアドレスでログインするか、新規登録してください。');
+  }
+})();
+</script>
+
+</body></html>
