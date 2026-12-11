@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/family-admin-controls
+      - feature/self-service-family-invites
   pull_request:
     branches:
       - security/harden-family-app-2026-12-05
@@ -48,6 +49,9 @@ jobs:
           grep -q "initFamilyAdminPanel" simple-balance-family-test.html
           grep -q "family_admin_audit" simple-balance-family-test.html
           grep -q "adminMenuButton" simple-balance-family-test.html
+          grep -q "family_invite_redeem" simple-balance-family-test.html
+          grep -q "family_invite_create" simple-balance-family-test.html
+          grep -q "家族招待コード" simple-balance-family-test.html
       - name: Verify Pages artifact matches tested application source
         run: cmp -s simple-balance-family-test.html test-site/index.html
       - name: Check HTML IDs are unique and administrator screen hooks exist
@@ -69,7 +73,7 @@ jobs:
           duplicates=[key for key,count in Counter(parser.ids).items() if count>1]
           if duplicates:
               raise SystemExit("Duplicate HTML IDs: "+", ".join(duplicates))
-          required={"admin","adminStatus","adminMenuButton","adminFamilyList","adminAuditList"}
+          required={"admin","adminStatus","adminMenuButton","adminFamilyList","adminAuditList","familyInviteAdmin","familyInviteList","familyInviteCode"}
           missing=required-set(parser.ids)
           if missing:
               raise SystemExit("Missing admin UI IDs: "+", ".join(sorted(missing)))
