@@ -48,6 +48,8 @@ jobs:
           grep -q "initFamilyAdminPanel" simple-balance-family-test.html
           grep -q "family_admin_audit" simple-balance-family-test.html
           grep -q "adminMenuButton" simple-balance-family-test.html
+      - name: Verify Pages artifact matches tested application source
+        run: cmp -s simple-balance-family-test.html test-site/index.html
       - name: Check HTML IDs are unique and administrator screen hooks exist
         run: |
           python3 - <<'PY'
