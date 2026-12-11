@@ -102,8 +102,7 @@ as $family_payload$
     true
   );
 $family_payload$;
-revoke all on function private.family_payload_without_event(jsonb, text) from public, anon;
-grant execute on function private.family_payload_without_event(jsonb, text) to authenticated;
+revoke all on function private.family_payload_without_event(jsonb, text) from public, anon, authenticated;
 
 create or replace function public.admin_save_family_user_data(
   p_target_user_id uuid, p_payload jsonb, p_expected_revision bigint,
@@ -127,6 +126,11 @@ declare
   v_old_ledger_key text;
   v_new_ledger_key text;
   v_old_revision bigint;
+  v_tx_date date;
+  v_cycle_date date;
+  v_start_day integer;
+  v_cycle_month date;
+  v_cycle_day integer;
 begin
   if (select auth.uid()) is null then raise exception 'Authentication required'; end if;
   if not (select private.is_family_admin()) then raise exception 'Administrator permission required'; end if;
@@ -213,8 +217,29 @@ begin
     if coalesce(v_new_event->>'date','') = '' or coalesce(v_new_event->>'cycle','') = '' then
       raise exception 'Transaction date and cycle are required';
     end if;
-    perform (v_new_event->>'date')::timestamptz;
-    perform (v_new_event->>'cycle')::date;
+    v_tx_date := ((v_new_event->>'date')::timestamptz at time zone 'Asia/Tokyo')::date;
+    v_cycle_date := (v_new_event->>'cycle')::date;
+    v_start_day := nullif(p_payload->>'startDay','')::integer;
+    if v_start_day is null or not (v_start_day between 1 and 31 or v_start_day = 99) then
+      raise exception 'Target member start day must be configured before changing a transaction date';
+    end if;
+    v_cycle_month := date_trunc('month', v_tx_date)::date;
+    v_cycle_day := case when v_start_day = 99
+      then extract(day from (v_cycle_month + interval '1 month - 1 day'))::integer
+      else least(v_start_day, extract(day from (v_cycle_month + interval '1 month - 1 day'))::integer)
+    end;
+    v_cycle_date := v_cycle_month + (v_cycle_day - 1);
+    if v_tx_date < v_cycle_date then
+      v_cycle_month := (v_cycle_month - interval '1 month')::date;
+      v_cycle_day := case when v_start_day = 99
+        then extract(day from (v_cycle_month + interval '1 month - 1 day'))::integer
+        else least(v_start_day, extract(day from (v_cycle_month + interval '1 month - 1 day'))::integer)
+      end;
+      v_cycle_date := v_cycle_month + (v_cycle_day - 1);
+    end if;
+    if v_cycle_date <> (v_new_event->>'cycle')::date then
+      raise exception 'Transaction cycle does not match the target member start day';
+    end if;
   end if;
 
   update public.family_user_data d
