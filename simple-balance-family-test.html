@@ -653,7 +653,7 @@ async function adminEditTransaction(member,row,payload,currency,event){
 }
 async function adminDeleteTransaction(member,row,payload,currency,event){
   const date=String(event.date||'').slice(0,10);
-  const type=event.type==='expense'?'支出':'収入';
+  const type=adminEventLabel(event.type);
   if(!confirm('この取引を削除します。\\n'+date+' / '+type+' / '+Number(event.amount||0).toLocaleString('ja-JP')+'\\n削除後は監査記録に残ります。実行しますか？'))return;
   const next=JSON.parse(JSON.stringify(payload));
   const ledger=next.ledgers&&next.ledgers[currency];
