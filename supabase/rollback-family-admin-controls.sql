@@ -10,6 +10,8 @@ drop policy if exists family_admin_audit_admin_read on public.family_admin_audit
 
 revoke execute on function public.admin_save_family_user_data(uuid, jsonb, bigint, text, text)
   from authenticated, anon, public;
+revoke execute on function private.admin_save_family_user_data_internal(uuid, jsonb, bigint, text, text)
+  from authenticated, anon, public;
 
 commit;
 
