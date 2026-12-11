@@ -121,7 +121,7 @@ returns jsonb
 language sql
 immutable
 set search_path = ''
-as $
+as $family_payload$
   select jsonb_set(
     coalesce(p_payload, '{}'::jsonb),
     '{ledgers}',
@@ -139,7 +139,7 @@ as $
     ), '{}'::jsonb),
     true
   );
-$;
+$family_payload$;
 revoke all on function private.family_payload_without_event(jsonb, text) from public, anon;
 grant execute on function private.family_payload_without_event(jsonb, text) to authenticated;
 
