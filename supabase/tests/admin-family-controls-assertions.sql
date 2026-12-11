@@ -74,7 +74,7 @@ select * from public.admin_save_family_user_data(
 );
 select * from public.admin_save_family_user_data(
   '00000000-0000-0000-0000-000000000002',
-  '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15}]}}}',
+  '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"repayment","amount":15}]}}}',
   2,'delete_transaction','e2'
 );
 do $admin_guard$
@@ -83,25 +83,25 @@ begin
   -- Verify salary and loan are also valid transaction types.
   perform * from public.admin_save_family_user_data(
     '00000000-0000-0000-0000-000000000002',
-    '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"salary","amount":15},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',
-    2,'edit_transaction','e1'
+    '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"salary","amount":15}]}}}',
+    3,'edit_transaction','e1'
   );
   perform * from public.admin_save_family_user_data(
     '00000000-0000-0000-0000-000000000002',
-    '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"loan","amount":15},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',
-    3,'edit_transaction','e1'
+    '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"loan","amount":15}]}}}',
+    4,'edit_transaction','e1'
   );
-  if (select count(*) from public.family_admin_audit) <> 3 then
-    raise exception 'FAIL: expected three edit audit records';
+  if (select count(*) from public.family_admin_audit) <> 4 then
+    raise exception 'FAIL: expected four audit records';
   end if;
-  if (select revision from public.family_user_data where user_id='00000000-0000-0000-0000-000000000002') <> 4 then
+  if (select revision from public.family_user_data where user_id='00000000-0000-0000-0000-000000000002') <> 5 then
     raise exception 'FAIL: revision counter did not advance';
   end if;
   begin
     perform * from public.admin_save_family_user_data(
       '00000000-0000-0000-0000-000000000002',
-      '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"bonus","amount":15},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',
-      4,'edit_transaction','e1'
+      '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"bonus","amount":15}]}}}',
+      5,'edit_transaction','e1'
     );
     raise exception 'FAIL: unsupported transaction type was accepted';
   exception when others then
