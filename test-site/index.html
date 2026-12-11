@@ -42,6 +42,8 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
   <input id="syncEmail" type="email" autocomplete="username" placeholder="メールアドレス">
   <label for="syncPassword">パスワード</label>
   <input id="syncPassword" type="password" autocomplete="current-password" placeholder="パスワード">
+  <label for="familyInviteCode">家族招待コード（招待URLから開いた場合は自動入力）</label>
+  <input id="familyInviteCode" type="text" autocomplete="off" inputmode="text" placeholder="招待コード">
   <div class="gate-actions">
     <button class="primary" type="button" onclick="familyLogin()">ログイン</button>
     <button class="secondary" type="button" onclick="familySignUp()">新規登録</button>
@@ -103,6 +105,18 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
 <section id="admin" class="screen">
   <h2>家族管理（管理者）</h2>
   <p class="small muted" id="adminStatus">管理者権限を確認しています…</p>
+  <div class="card" id="familyInviteAdmin">
+    <b>家族メンバーの招待</b>
+    <p class="small muted">招待リンク・招待コードは1回だけ使用できます。有効期限は7日間です。リンクをメール等で送るか、QRコードを読み取ってもらってください。</p>
+    <button class="primary" style="width:100%;margin-top:10px" onclick="createFamilyInvite()">招待リンク・QRコードを発行</button>
+    <div id="familyInviteResult" style="display:none;margin-top:12px">
+      <label>招待リンク</label><input id="familyInviteUrl" readonly>
+      <button class="secondary" style="width:100%;margin-top:8px" onclick="copyFamilyInvite()">招待リンクをコピー</button>
+      <label>招待コード</label><input id="familyInviteToken" readonly>
+      <div id="familyInviteQr" style="display:flex;justify-content:center;padding:12px;background:#fff"></div>
+    </div>
+    <h3>発行済み招待</h3><div id="familyInviteList" class="list"></div>
+  </div>
   <div id="adminFamilyList" class="list"></div>
   <h3>管理操作の記録</h3>
   <div id="adminAuditList" class="list"></div>
@@ -117,6 +131,7 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
 </div><button class="primary" style="width:100%;margin-top:12px" onclick="commitAmount()">確定</button></div></div>
 <div id="menu" class="menu" onclick="closeMenu(event)"><div class="drawer" onclick="event.stopPropagation()"><h2>メニュー</h2><button onclick="go('home')">残高</button><button onclick="go('history')">履歴</button><button onclick="go('carry')">繰越金</button><button onclick="go('settings')">設定</button><button id="adminMenuButton" style="display:none" onclick="go('admin')">家族管理（管理者）</button></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const SUPABASE_URL = 'https://uloukfulszvgwsogiymk.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_-r1eBJZAxHm-XJplPalxyw_p_6R4Fcc';
@@ -191,6 +206,7 @@ function syncStatus(message){const el=document.getElementById('syncStatus');if(e
 function familyStorageKey(userId){return 'simpleBalanceApp.family.v1:'+userId;}
 async function familyLoadUser(user){
   if(!user || appInitialized)return;
+  try{await familyCheckOrRedeemInvite(user);}catch(e){console.error('family membership',e);syncStatus(e.message||'家族招待を確認できませんでした。');return;}
   syncUser=user; KEY=familyStorageKey(user.id);
   let saved=null; try{saved=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){saved=null;}
   state=normalizeFamilyState(saved);
@@ -345,6 +361,81 @@ async function finishPasswordRecovery(){
   syncStatus('パスワードを変更しました。新しいパスワードでログインしてください。');
   alert('パスワードを変更しました。新しいパスワードでログインしてください。');
 }  
+
+function familyInviteFromUrl(){
+  const value=new URLSearchParams(location.search).get('invite');
+  const field=document.getElementById('familyInviteCode');
+  if(value && field)field.value=value;
+  return value || (field?field.value.trim():'');
+}
+async function familyCheckOrRedeemInvite(user){
+  const token=familyInviteFromUrl();
+  if(token){
+    const {data,error}=await supabaseClient.rpc('family_invite_redeem',{p_token:token});
+    if(error)throw error;
+    if(data!==true)throw new Error('招待を確認できませんでした。管理者に新しい招待を依頼してください。');
+    if(location.search.includes('invite=')){
+      const url=new URL(location.href);url.searchParams.delete('invite');
+      history.replaceState(null,'',url.pathname+url.search+url.hash);
+    }
+    const field=document.getElementById('familyInviteCode');if(field)field.value='';
+    return true;
+  }
+  const {data,error}=await supabaseClient.rpc('family_my_membership_active');
+  if(error)throw error;
+  if(data!==true)throw new Error('このアカウントは家族メンバーとして登録されていません。管理者から招待リンクまたは招待コードを受け取ってください。');
+  return true;
+}
+async function createFamilyInvite(){
+  const button=document.querySelector('#familyInviteAdmin button.primary');
+  if(button)button.disabled=true;
+  try{
+    const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);
+    const token=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+    const tokenHash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+    const expiresAt=new Date(Date.now()+7*24*60*60*1000).toISOString();
+    const {data,error}=await supabaseClient.rpc('family_invite_create',{p_token_hash:tokenHash,p_expires_at:expiresAt});
+    if(error)throw error;
+    const baseUrl=location.origin+location.pathname;
+    const inviteUrl=baseUrl+'?invite='+token;
+    document.getElementById('familyInviteUrl').value=inviteUrl;
+    document.getElementById('familyInviteToken').value=token;
+    document.getElementById('familyInviteResult').style.display='block';
+    const qr=document.getElementById('familyInviteQr');qr.replaceChildren();
+    if(window.QRCode){new QRCode(qr,{text:inviteUrl,width:220,height:220});}
+    else{qr.textContent='QRコードライブラリを読み込めませんでした。招待リンクまたはコードをご利用ください。';}
+    await loadFamilyInvites();
+    alert('招待を発行しました。有効期限は7日間、使用回数は1回です。リンクまたはQRコードを招待する方だけに共有してください。');
+  }catch(e){console.error('family invite create',e);alert('招待を発行できませんでした：'+(e.message||e));}
+  finally{if(button)button.disabled=false;}
+}
+async function copyFamilyInvite(){
+  const value=document.getElementById('familyInviteUrl')?.value||'';
+  if(!value)return;
+  try{await navigator.clipboard.writeText(value);alert('招待リンクをコピーしました。');}
+  catch(e){const input=document.getElementById('familyInviteUrl');input.select();alert('リンクを選択しました。Ctrl+Cでコピーしてください。');}
+}
+async function loadFamilyInvites(){
+  const target=document.getElementById('familyInviteList');if(!target)return;
+  target.replaceChildren();
+  const {data,error}=await supabaseClient.rpc('family_invites_list');
+  if(error){const p=document.createElement('p');p.className='small muted';p.textContent='招待一覧を取得できませんでした。';target.append(p);return;}
+  (data||[]).forEach(inv=>{
+    const card=document.createElement('div');card.className='item';
+    const status=inv.revoked_at?'取消済み':inv.use_count>0?'使用済み':new Date(inv.expires_at)<=new Date()?'期限切れ':'有効';
+    const line=document.createElement('div');line.textContent=status+' · 期限 '+formatCloudTime(inv.expires_at);card.append(line);
+    const meta=document.createElement('div');meta.className='small muted';meta.textContent='発行 '+formatCloudTime(inv.created_at)+' · 使用 '+inv.use_count+'/1';card.append(meta);
+    if(status==='有効'){
+      const btn=document.createElement('button');btn.className='secondary';btn.textContent='この招待を取り消す';
+      btn.onclick=async()=>{if(!confirm('この招待を取り消しますか？'))return;const {data,error}=await supabaseClient.rpc('family_invite_revoke',{p_invite_id:inv.id});if(error||data!==true){alert('取り消せませんでした。');return;}await loadFamilyInvites();};
+      card.append(btn);
+    }
+    target.append(card);
+  });
+  if(!(data||[]).length){const p=document.createElement('p');p.className='small muted';p.textContent='発行済み招待はありません。';target.append(p);}
+}
+
 async function familyLogin(){
   const email=document.getElementById('syncEmail').value.trim();
   const password=document.getElementById('syncPassword').value;
@@ -365,10 +456,13 @@ async function familySignUp(){
   const password=document.getElementById('syncPassword').value;
   if(!email||!password){alert('メールアドレスとパスワードを入力してください。');return;}
   if(password.length<8){alert('パスワードは8文字以上にしてください。');return;}
+  const invite=familyInviteFromUrl();
+  if(!invite){alert('新規登録には管理者から受け取った招待リンクまたは招待コードが必要です。');return;}
   syncStatus('登録中…');
-  const {data,error}=await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:location.href.split('#')[0]}});
+  const redirectBase=location.origin+location.pathname+'?invite='+encodeURIComponent(invite);
+  const {data,error}=await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:redirectBase}});
   if(error){syncStatus('登録できませんでした。');alert('新規登録に失敗しました。');return;}
-  if(data.session){await familyLoadUser(data.user);syncStatus('登録してログインしました。');}
+  if(data.session){await familyLoadUser(data.user);if(appInitialized)syncStatus('登録してログインしました。');}
   else{syncStatus('確認メールを送りました。メール内のリンクを開いてからログインしてください。');alert('確認メールを送信しました。メールを確認してください。');}
 }
 async function familyLogout(){
@@ -682,6 +776,7 @@ async function initFamilyAdminPanel(){
       return;
     }
     menuButton.style.display='block';
+    await loadFamilyInvites();
     const [{data:members,error:membersError},{data:rows,error:rowsError},{data:audit,error:auditError}]=await Promise.all([
       supabaseClient.from('family_members').select('user_id,email,display_name,member_role,is_active').eq('is_active',true),
       supabaseClient.from('family_user_data').select('user_id,payload,revision,updated_at'),
