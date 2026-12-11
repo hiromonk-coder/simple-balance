@@ -145,7 +145,7 @@ returns table(ok boolean, revision bigint, updated_at timestamptz)
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_old_payload jsonb;
   v_revision bigint;
