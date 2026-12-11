@@ -687,7 +687,8 @@ function adminCycleKeyForDate(dateValue,startDay){
   const [year,month,day]=dateValue.split('-').map(Number);
   const chosen=new Date(year,month-1,day);
   if(chosen.getFullYear()!==year||chosen.getMonth()!==month-1||chosen.getDate()!==day)throw new Error('存在する日付を入力してください。');
-  const start=Number(startDay)||1;
+  const start=Number(startDay);
+  if(!Number.isInteger(start)||!(start===99||(start>=1&&start<=31)))throw new Error('このメンバーの起点日が未設定です。先に本人の設定を保存してください。');
   const days=(y,m)=>new Date(y,m+1,0).getDate();
   let target=start===99?days(year,month-1):Math.min(start,days(year,month-1));
   let cycle=new Date(year,month-1,target);
@@ -735,9 +736,11 @@ async function adminEditTransaction(member,row,payload,currency,event){
   if(amountValue===null)return;
   const amount=Number(amountValue);
   if(!Number.isSafeInteger(amount)||amount<=0){alert('金額は1以上の整数で入力してください。');return;}
-  let cycle;
-  try{cycle=adminCycleKeyForDate(dateValue,payload.startDay);}
-  catch(error){alert(error.message);return;}
+  let cycle=event.cycle;
+  if(dateValue!==currentDate){
+    try{cycle=adminCycleKeyForDate(dateValue,payload.startDay);}
+    catch(error){alert(error.message);return;}
+  }
   const next=JSON.parse(JSON.stringify(payload));
   const ledger=next.ledgers&&next.ledgers[currency];
   const target=ledger&&ledger.events.find(e=>String(e.id)===String(event.id));
