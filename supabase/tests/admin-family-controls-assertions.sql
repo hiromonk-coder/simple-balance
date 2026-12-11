@@ -28,6 +28,14 @@ begin
   if (select count(*) from public.family_admin_audit) <> 0 then
     raise exception 'FAIL: ordinary member can see administrator audit';
   end if;
+  if (select count(*) from public.family_members) <> 0 then
+    raise exception 'FAIL: ordinary member can see the family membership list';
+  end if;
+  begin
+    update public.family_user_data set payload = payload
+    where user_id='00000000-0000-0000-0000-000000000003';
+    if found then raise exception 'FAIL: ordinary member updated another member row'; end if;
+  end;
   begin
     perform * from public.admin_save_family_user_data(
       '00000000-0000-0000-0000-000000000003',
@@ -101,7 +109,7 @@ begin
     );
     raise exception 'FAIL: admin RPC allowed unrelated payload edit';
   exception when others then
-    if sqlerrm = 'FAIL: admin RPC allowed unrelated event edit' then raise; end if;
+    if sqlerrm = 'FAIL: admin RPC allowed unrelated payload edit' then raise; end if;
   end;
 end $$;
 reset role;
