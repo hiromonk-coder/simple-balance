@@ -86,13 +86,17 @@ begin
   if v_ok is distinct from false then
     raise exception 'FAIL: stale revision was not rejected';
   end if;
+  -- Even a forged custom GUC must not turn a direct UPDATE into an audited
+  -- administrator transaction. Only the SECURITY DEFINER RPC may write it.
+  perform set_config('app.family_admin_action','edit_transaction',true);
+  perform set_config('app.family_admin_event_id','b1',true);
   begin
     update public.family_user_data set payload = payload
     where user_id='00000000-0000-0000-0000-000000000003';
-    raise exception 'FAIL: direct cross-member update bypassed admin RPC';
-  exception when others then
-    if sqlerrm = 'FAIL: direct cross-member update bypassed admin RPC' then raise; end if;
+    if found then raise exception 'FAIL: direct cross-member update bypassed admin RPC'; end if;
   end;
+  perform set_config('app.family_admin_action','',true);
+  perform set_config('app.family_admin_event_id','',true);
 end $admin_guard$;
 reset role;
 
