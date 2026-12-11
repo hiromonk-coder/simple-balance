@@ -27,17 +27,20 @@ See `supabase/admin-family-controls.sql`. It is a reviewable SQL draft, not a mi
 ## Free verification path
 - No Supabase paid development branch is required or requested.
 - A GitHub Actions workflow starts a disposable PostgreSQL 16 service and applies only synthetic test fixtures plus the SQL draft.
-- The tests cover ordinary-member isolation, admin access to exactly four synthetic members, one edit, one deletion, audit records, revision increments, and rejection of unrelated event changes.
+- The tests cover ordinary-member isolation (including membership-list and audit visibility), rejection of cross-member updates and non-admin RPC calls, admin access to exactly four synthetic members, one edit, one deletion, audit records, revision increments, stale-revision rejection, direct-update rejection, and rejection of unrelated payload changes.
+- Latest disposable PostgreSQL 16 run passed; the final assertion output was `PASS: synthetic family-admin SQL checks completed`.
 - This workflow does not connect to Supabase, does not use production credentials, and does not read or write any family data.
 - GitHub Actions usage is subject to the repository/account's included quota; this workflow is short and uses no paid Supabase resources. If GitHub reports a quota restriction, do not enable paid usage—use a local PostgreSQL/Supabase CLI environment instead.
 
-## Frontend implementation required
-1. Add an administrator-only family overview using the membership list and RLS-filtered family_user_data.
-2. Show each member's daily/monthly history and balances without changing the administrator's own in-memory state.
-3. Add a correction dialog for date, amount, and type. Recalculate cycle using that member's payday settings; never adjust cycle totals manually.
-4. Add a separate delete action with a full transaction preview and explicit confirmation.
-5. Call the admin RPC with the target's current revision. On conflict, reload and require a fresh review instead of overwriting.
-6. Show administrator audit history. Ordinary-member UI must never display another member's details.
+## Frontend implementation status
+- Implemented an administrator-only family overview, gated by the authenticated user's active admin membership.
+- Reads the active family list, RLS-filtered family_user_data rows, and recent audit records.
+- Renders other members in an isolated display model; it does not replace the administrator's own state, storage key, or local data.
+- Added transaction correction for date, amount, and type, with cycle recalculation based on the target member's own startDay setting.
+- Added a separate deletion action with a confirmation preview.
+- Both actions call the revision-checked admin RPC; stale revisions are rejected and the view is refreshed rather than overwritten.
+- Shows recent administrator audit entries.
+- The browser UI has passed the GitHub Actions inline-JavaScript syntax check. Real Supabase/browser integration remains outstanding.
 
 ## Safety and rollout gates
 - No live database schema, row, policy, auth, or public deployment has been changed by this draft.
