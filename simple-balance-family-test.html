@@ -98,6 +98,13 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
   onchange="importBackup(this)"
 >
 </div></section>
+<section id="admin" class="screen">
+  <h2>家族管理（管理者）</h2>
+  <p class="small muted" id="adminStatus">管理者権限を確認しています…</p>
+  <div id="adminFamilyList" class="list"></div>
+  <h3>管理操作の記録</h3>
+  <div id="adminAuditList" class="list"></div>
+</section>
 </main>
 </div></div>
 <div id="modal" class="modal"><div class="sheet"><div class="row"><h2 id="modalTitle">支出</h2><button onclick="closeModal()">✕</button></div><div class="amount" id="amount">0</div><div class="numpad">
@@ -106,7 +113,8 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
 <button onclick="key('7')">7</button><button onclick="key('8')">8</button><button onclick="key('9')">9</button>
 <button onclick="clearKey()">C</button><button onclick="key('0')">0</button><button onclick="key('00')">00</button><button onclick="backspace()">⌫</button>
 </div><button class="primary" style="width:100%;margin-top:12px" onclick="commitAmount()">確定</button></div></div>
-<div id="menu" class="menu" onclick="closeMenu(event)"><div class="drawer" onclick="event.stopPropagation()"><h2>メニュー</h2><button onclick="go('home')">残高</button><button onclick="go('history')">履歴</button><button onclick="go('carry')">繰越金</button><button onclick="go('settings')">設定</button></div></div>
+<div id="menu" class="menu" onclick="closeMenu(event)"><div class="drawer" onclick="event.stopPropagation()"><h2>メニュー</h2><button onclick="go('home')">残高</button><button onclick="go('history')">履歴</button><button onclick="go('carry')">繰越金</button><button onclick="go('settings')">設定</button>
+<button id="adminMenuButton" style="display:none" onclick="go('admin')">家族管理（管理者）</button></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SUPABASE_URL = 'https://uloukfulszvgwsogiymk.supabase.co';
@@ -209,6 +217,7 @@ async function familyLoadUser(user){
   syncReady=false;
   initApp();
   await initializeCloudSync(!!saved);
+  await initFamilyAdminPanel();
 }
 async function fetchCloudRow(){
   const {data,error}=await supabaseClient.from('family_user_data')
@@ -671,6 +680,79 @@ function exportBackup(){
   }catch(e){alert('バックアップを作成できませんでした。データは変更していません。');}
 }
 
+
+
+async function initFamilyAdminPanel(){
+  const status=document.getElementById('adminStatus');
+  const menuButton=document.getElementById('adminMenuButton');
+  const list=document.getElementById('adminFamilyList');
+  const auditList=document.getElementById('adminAuditList');
+  if(!syncUser || !status || !menuButton || !list || !auditList)return;
+  status.textContent='管理者権限を確認しています…';
+  list.replaceChildren(); auditList.replaceChildren();
+  try{
+    const {data:own,error:ownError}=await supabaseClient.from('family_members')
+      .select('user_id,member_role,is_active').eq('user_id',syncUser.id).maybeSingle();
+    if(ownError)throw ownError;
+    if(!own || own.member_role!=='admin' || own.is_active!==true){
+      menuButton.style.display='none';
+      status.textContent='このアカウントには管理者権限がありません。';
+      return;
+    }
+    menuButton.style.display='block';
+    const [{data:members,error:membersError},{data:rows,error:rowsError},{data:audit,error:auditError}]=await Promise.all([
+      supabaseClient.from('family_members').select('user_id,email,display_name,member_role,is_active').eq('is_active',true),
+      supabaseClient.from('family_user_data').select('user_id,payload,revision,updated_at'),
+      supabaseClient.from('family_admin_audit').select('id,actor_user_id,target_user_id,action,event_id,old_revision,new_revision,created_at').order('created_at',{ascending:false}).limit(50)
+    ]);
+    if(membersError)throw membersError;
+    if(rowsError)throw rowsError;
+    if(auditError)throw auditError;
+    const rowByUser=new Map((rows||[]).map(r=>[r.user_id,r]));
+    (members||[]).forEach(member=>{
+      const card=document.createElement('div');card.className='card';
+      const heading=document.createElement('b');heading.textContent=member.display_name||member.email;
+      const email=document.createElement('div');email.className='small muted';email.textContent=member.email;
+      card.append(heading,email);
+      const row=rowByUser.get(member.user_id);
+      if(!row){
+        const empty=document.createElement('p');empty.className='small muted';empty.textContent='クラウド履歴はありません。';card.appendChild(empty);
+      }else{
+        const meta=document.createElement('p');meta.className='small muted';meta.textContent='更新：'+formatCloudTime(row.updated_at)+' · revision '+row.revision;card.appendChild(meta);
+        const payload=normalizeFamilyState(row.payload);
+        Object.entries(payload.ledgers||{}).forEach(([currency,ledger])=>{
+          const title=document.createElement('b');title.textContent=currency;card.appendChild(title);
+          const events=[...(ledger.events||[])].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,10);
+          if(!events.length){const p=document.createElement('p');p.className='small muted';p.textContent='取引履歴なし';card.appendChild(p);}
+          events.forEach(event=>{
+            const line=document.createElement('div');line.className='item';
+            const rowLine=document.createElement('div');rowLine.className='row';
+            const type=document.createElement('span');type.textContent=event.type==='expense'?'支出':'収入';
+            const amount=document.createElement('b');amount.textContent=(event.type==='expense'?'-':'+')+currency+' '+Number(event.amount||0).toLocaleString('ja-JP');
+            rowLine.append(type,amount);
+            const detail=document.createElement('div');detail.className='small muted';detail.textContent=String(event.date||'').slice(0,10)+' · '+String(event.cycle||'');
+            line.append(rowLine,detail);card.appendChild(line);
+          });
+        });
+      }
+      list.appendChild(card);
+    });
+    const memberNames=new Map((members||[]).map(m=>[m.user_id,m.display_name||m.email]));
+    (audit||[]).forEach(entry=>{
+      const line=document.createElement('div');line.className='item';
+      const action=document.createElement('b');action.textContent=entry.action==='delete_transaction'?'取引削除':entry.action==='edit_transaction'?'取引訂正':'管理者更新';
+      const detail=document.createElement('div');detail.className='small muted';
+      detail.textContent=(memberNames.get(entry.target_user_id)||'対象メンバー')+' · '+formatCloudTime(entry.created_at)+' · revision '+entry.old_revision+' → '+entry.new_revision;
+      line.append(action,detail);auditList.appendChild(line);
+    });
+    if(!(audit||[]).length){const empty=document.createElement('div');empty.className='empty';empty.textContent='管理操作の記録はありません。';auditList.appendChild(empty);}
+    status.textContent='管理者としてログイン中 · '+(members||[]).length+'人の登録状況';
+  }catch(error){
+    menuButton.style.display='none';
+    status.textContent='管理者情報を取得できませんでした。データの変更は行っていません。';
+    console.error('family admin overview',error);
+  }
+}
 
 function validCycleKey(value){
   if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
