@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/family-admin-controls
+      - feature/self-service-family-invites
   pull_request:
     branches:
       - security/harden-family-app-2026-12-05
@@ -62,8 +63,12 @@ jobs:
           fi
           grep -q "family_members is not empty" /tmp/seed-repeat.log
           echo "PASS: repeated seed safely refused"
+      - name: Apply secure self-service invitation migration
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211233500_family_self_service_invites.sql
       - name: Verify member isolation, admin edits, deletion, and audit
         run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/admin-family-controls-assertions.sql
+      - name: Verify one-time family invitation and verified-email gate
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/family-invite-assertions.sql
       - name: Verify non-destructive administrator feature rollback
         run: |
           psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/rollback-family-admin-controls.sql
