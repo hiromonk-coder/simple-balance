@@ -12,10 +12,10 @@ insert into public.family_members(user_id,email,display_name,member_role) values
 ('00000000-0000-0000-0000-000000000004','member3@example.test','Member 3','member');
 
 insert into public.family_user_data(user_id,payload,revision) values
-('00000000-0000-0000-0000-000000000001','{"ledgers":{"JPY":{"events":[{"id":"a1","date":"2026-12-01","cycle":"2026-12-01","type":"expense","amount":1}]}}}',1),
-('00000000-0000-0000-0000-000000000002','{"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-02","cycle":"2026-12-01","type":"expense","amount":10},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',1),
-('00000000-0000-0000-0000-000000000003','{"ledgers":{"JPY":{"events":[{"id":"b1","date":"2026-12-04","cycle":"2026-12-01","type":"expense","amount":3}]}}}',1),
-('00000000-0000-0000-0000-000000000004','{"ledgers":{"JPY":{"events":[{"id":"c1","date":"2026-12-05","cycle":"2026-12-01","type":"expense","amount":4}]}}}',1);
+('00000000-0000-0000-0000-000000000001','{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"a1","date":"2026-12-01","cycle":"2026-12-01","type":"expense","amount":1}]}}}',1),
+('00000000-0000-0000-0000-000000000002','{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-02","cycle":"2026-12-01","type":"expense","amount":10},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',1),
+('00000000-0000-0000-0000-000000000003','{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"b1","date":"2026-12-04","cycle":"2026-12-01","type":"expense","amount":3}]}}}',1),
+('00000000-0000-0000-0000-000000000004','{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"c1","date":"2026-12-05","cycle":"2026-12-01","type":"expense","amount":4}]}}}',1);
 
 -- Ordinary member sees exactly one row and cannot see the audit log.
 set role authenticated;
@@ -39,7 +39,7 @@ begin
   begin
     perform * from public.admin_save_family_user_data(
       '00000000-0000-0000-0000-000000000003',
-      '{"ledgers":{"JPY":{"events":[{"id":"b1","date":"2026-12-04","cycle":"2026-12-01","type":"expense","amount":3}]}}}',
+      '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"b1","date":"2026-12-04","cycle":"2026-12-01","type":"expense","amount":3}]}}}',
       1,'edit_transaction','b1'
     );
     raise exception 'FAIL: ordinary member invoked administrator RPC';
@@ -61,12 +61,12 @@ end $$;
 
 select * from public.admin_save_family_user_data(
   '00000000-0000-0000-0000-000000000002',
-  '{"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',
+  '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',
   1,'edit_transaction','e1'
 );
 select * from public.admin_save_family_user_data(
   '00000000-0000-0000-0000-000000000002',
-  '{"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15}]}}}',
+  '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15}]}}}',
   2,'delete_transaction','e2'
 );
 do $admin_guard$
@@ -80,7 +80,7 @@ begin
   end if;
   select ok into v_ok from public.admin_save_family_user_data(
     '00000000-0000-0000-0000-000000000002',
-    '{"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15}]}}}',
+    '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15}]}}}',
     1,'edit_transaction','e1'
   );
   if v_ok is distinct from false then
@@ -111,7 +111,7 @@ begin
   begin
     perform * from public.admin_save_family_user_data(
       '00000000-0000-0000-0000-000000000003',
-      '{"ledgers":{"JPY":{"events":[{"id":"b1","date":"2026-12-04","cycle":"2026-12-01","type":"expense","amount":3}]}},"unrelated_settings":{"startDay":99}',
+      '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"b1","date":"2026-12-04","cycle":"2026-12-01","type":"expense","amount":3}]}},"unrelated_settings":{"startDay":99}',
       1,'edit_transaction','b1'
     );
     raise exception 'FAIL: admin RPC allowed unrelated payload edit';
