@@ -53,7 +53,7 @@ jobs:
       - name: Apply optimized family data policies
         run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211133418_optimize_family_data_policies.sql
       - name: Apply all-supported transaction type migration
-        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211150000_allow_all_family_transaction_types.sql
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211134113_allow_all_family_transaction_types.sql
       - name: Verify seed template refuses to overwrite existing memberships
         run: |
           if psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f /tmp/seed-family.sql >/tmp/seed-repeat.log 2>&1; then
