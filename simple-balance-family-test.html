@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>シンプル残高管理（完成版）</title>
-<meta name="app-version" content="完成版・00ボタン対応">
+<meta name="app-version" content="本番統合候補 v5・未公開">
 <style>
 :root{--bg:#f6f7f5;--surface:#fff;--text:#1d2521;--muted:#69736e;--accent:#1f6f52;--accent2:#e5f1eb;--danger:#b84b43;--border:#dfe5e1;--shadow:0 10px 30px #1d252114}
 *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP","Yu Gothic",sans-serif}
@@ -16,7 +16,7 @@ main{padding:18px}.screen{display:none}.screen.active{display:block}.cycle{color
 .card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:18px;margin-bottom:14px;box-shadow:var(--shadow)}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.muted{color:var(--muted)}h2{margin:4px 0 18px;font-size:26px}
 label{display:block;font-weight:700;margin:14px 0 7px}input,select{width:100%;padding:14px;border:1px solid var(--border);border-radius:13px;background:var(--surface);font-size:18px}
 .modal{position:fixed;inset:0;background:#0007;display:none;align-items:flex-end;justify-content:center;padding:14px}.modal.show{display:flex}.sheet{width:min(680px,100%);background:var(--surface);border-radius:24px;padding:20px;max-height:90vh;overflow:auto}
-.amount{font-size:42px;text-align:center;font-weight:800;padding:12px}.numpad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.numpad button{padding:18px;background:var(--bg);border-radius:14px;font-size:22px}.wide{grid-column:span 2}.danger{color:var(--danger)}
+.amount{font-size:42px;text-align:center;font-weight:800;padding:12px}.numpad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.numpad button{padding:18px;background:var(--bg);border-radius:14px;font-size:22px}.wide{grid-column:span 2}.danger{color:var(--danger)}#balance.danger{color:var(--danger)}.danger-action{background:#fbe9e7;color:var(--danger);padding:15px;border-radius:15px;font-weight:800}
 .menu{position:fixed;inset:0;background:#0006;display:none}.menu.show{display:block}.drawer{position:absolute;right:0;top:0;height:100%;width:min(340px,88%);background:var(--surface);padding:26px}.drawer button{display:block;width:100%;text-align:left;padding:17px;border-radius:12px;background:transparent;font-weight:700}.drawer button:hover{background:var(--bg)}
 .list{display:grid;gap:9px}.item{padding:13px;border-bottom:1px solid var(--border)}.empty{text-align:center;padding:30px;color:var(--muted)}
 .toggle{display:flex;background:var(--bg);padding:4px;border-radius:12px;margin-bottom:15px}.toggle button{flex:1;padding:10px;border-radius:9px;background:transparent}.toggle .on{background:var(--surface);font-weight:800;box-shadow:0 2px 8px #0001}
@@ -33,8 +33,6 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="残高管理">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-180.png">
 </head>
 <body>
 <div id="familyGate">
@@ -44,17 +42,17 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
   <input id="syncEmail" type="email" autocomplete="username" placeholder="メールアドレス">
   <label for="syncPassword">パスワード</label>
   <input id="syncPassword" type="password" autocomplete="current-password" placeholder="パスワード">
+  <div class="gate-actions">
+    <button class="primary" type="button" onclick="familyLogin()">ログイン</button>
+    <button class="secondary" type="button" onclick="familySignUp()">新規登録</button>
+    <button class="secondary" type="button" onclick="sendPasswordRecovery()">パスワードを忘れた場合</button>
+  </div>
     <div id="recoveryBox" style="display:none;margin-top:18px">
     <label for="newPassword">新しいパスワード</label>
     <input id="newPassword" type="password" autocomplete="new-password" placeholder="8文字以上">
     <button class="primary" style="width:100%;margin-top:12px" onclick="finishPasswordRecovery()">新しいパスワードを保存</button>
   </div>
   <p id="syncStatus" class="small muted" role="status">ログインが必要です。</p>
-  <div class="gate-actions">
-    <button class="primary" type="button" onclick="familyLogin()">ログイン</button>
-    <button class="secondary" type="button" onclick="familySignUp()">新規登録</button>
-    <button class="secondary" type="button" onclick="sendPasswordRecovery()">パスワードを再設定</button>
-  </div>
 </div>
 
 
@@ -63,11 +61,15 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
 <main>
 <section id="home" class="screen active">
 <div class="cycle" id="cycleLabel"></div><div class="balance"><span class="yen" id="balanceSymbol">¥</span><span id="balance">0</span></div>
-<div class="actions"><button class="primary" onclick="openExpense()">支出を入力</button><button class="secondary" onclick="openInitialIncome()">今月の収入を入力</button><button class="secondary" onclick="openIncome()">臨時収入を入力</button></div>
+<div class="card" id="debtBalanceCard" style="margin-top:-34px;margin-bottom:22px;text-align:center"><div class="small muted">借入残高</div><div style="font-size:30px;font-weight:800;color:var(--danger)"><span id="debtBalanceSymbol">¥</span><span id="debtBalance">0</span></div></div>
+<div id="transactionNotice" class="card small" role="status" aria-live="polite" style="display:none;border-color:#86b99a;background:#f0faf3;color:#185c3b"></div>
+<div class="card" id="recentTransactionsCard"><div class="row"><b>最近の取引</b><span class="small muted">直近5件</span></div><div id="recentTransactions" class="list" style="margin-top:8px"></div><button class="secondary" style="width:100%;margin-top:10px" onclick="go('history')">すべての履歴を見る</button></div>
+<div id="salaryPrompt" class="card" style="display:none;border-color:#e5c58b;background:#fffaf0"><b>給与の入金確認</b><p class="small muted">今周期の給与がまだ登録されていません。実際に入金された金額を確認してから、下の「給与を入力」から登録してください。</p></div>
+<div class="actions"><button class="primary" onclick="openSalary()">給与を入力</button><button class="secondary" onclick="openExpense()">支出を入力</button><button class="secondary" onclick="openIncome()">臨時収入を入力</button><button class="danger-action" onclick="openLoan()">借入金を入力</button><button class="danger-action" onclick="openRepayment()">借入返済を入力</button></div>
 </section>
 <section id="history" class="screen"><h2>履歴</h2><div class="toggle"><button id="dailyBtn" class="on" onclick="setHistory('daily')">日単位</button><button id="monthlyBtn" onclick="setHistory('monthly')">月単位</button></div><div id="historyList" class="list"></div></section>
 <section id="carry" class="screen"><h2>繰越金</h2><div class="card"><div class="muted">累積額</div><div class="bigtotal"><span id="carrySymbol">¥</span><span id="carryTotal">0</span></div></div><div class="card"><div class="muted">月別実績</div><div id="carryList" class="list"></div></div></section>
-<section id="settings" class="screen"><h2>設定</h2><div class="card"><label for="currencySelect">使用する通貨</label><select id="currencySelect" onchange="changeCurrency()"><option value="JPY">日本円（JPY・¥）</option><option value="USD">米ドル（USD・$）</option><option value="CAD">カナダドル（CAD・CA$）</option><option value="GBP">英ポンド（GBP・£）</option><option value="EUR">ユーロ（EUR・€）</option></select><p class="small muted">通貨ごとに家計簿データを分けて保存します。通貨を切り替えても、金額の自動換算は行いません。</p></div><div class="card"><label>毎月の起点日</label><select id="startDay"></select><button class="primary" style="margin-top:12px;width:100%" onclick="saveStartDay()">保存</button></div><div class="card"><label>文字サイズ</label><div class="toggle" id="sizeToggle"><button onclick="setSize('small')">小</button><button onclick="setSize('medium')">中</button><button onclick="setSize('large')">大</button></div></div><div class="card">
+<section id="settings" class="screen"><h2>設定</h2><div class="card"><label for="currencySelect">使用する通貨</label><select id="currencySelect" onchange="changeCurrency()"><option value="JPY">日本円（JPY・¥）</option><option value="USD">米ドル（USD・$）</option><option value="CAD">カナダドル（CAD・CA$）</option><option value="GBP">英ポンド（GBP・£）</option><option value="EUR">ユーロ（EUR・€）</option></select><p class="small muted">通貨ごとに家計簿データを分けて保存します。通貨を切り替えても、金額の自動換算は行いません。</p></div><div class="card"><label for="paydayDay">基本給料日</label><select id="paydayDay"></select><p class="small muted">毎月の給与振込予定日を設定します。29日・30日・31日は、その日がない月には月末を基準にします。土日・祝日・銀行休業日に当たる場合は、直前の銀行営業日に調整します。</p><p class="small muted" id="paydayEffectiveNote"></p><p class="small muted" id="paydayTransitionStatus"></p><button class="primary" style="margin-top:12px;width:100%" onclick="savePayday()">給与日を保存</button><button class="secondary" id="confirmPaydayButton" style="display:none;margin-top:8px;width:100%" onclick="confirmPaydayCycle()">本日の実際の残高を確認して新周期を開始</button></div><div class="card"><label>文字サイズ</label><div class="toggle" id="sizeToggle"><button onclick="setSize('small')">小</button><button onclick="setSize('medium')">中</button><button onclick="setSize('large')">大</button></div></div><div class="card">
 
 <div class="card" id="syncCard">
   <label>家族アカウント・クラウド同期</label>
@@ -80,7 +82,7 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
 </div>
 
 <label>バックアップ</label>
-<p class="small muted">このアカウント専用のバックアップを保存・読み込みできます。</p>
+<p class="small muted">この端末のデータをJSONファイルに保存し、必要なときに読み込めます。</p>
 
 <button class="secondary" style="width:100%;margin-top:8px" onclick="exportBackup()">
   バックアップを保存
@@ -113,24 +115,14 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
 <button onclick="key('7')">7</button><button onclick="key('8')">8</button><button onclick="key('9')">9</button>
 <button onclick="clearKey()">C</button><button onclick="key('0')">0</button><button onclick="key('00')">00</button><button onclick="backspace()">⌫</button>
 </div><button class="primary" style="width:100%;margin-top:12px" onclick="commitAmount()">確定</button></div></div>
-<div id="menu" class="menu" onclick="closeMenu(event)"><div class="drawer" onclick="event.stopPropagation()"><h2>メニュー</h2><button onclick="go('home')">残高</button><button onclick="go('history')">履歴</button><button onclick="go('carry')">繰越金</button><button onclick="go('settings')">設定</button>
-<button id="adminMenuButton" style="display:none" onclick="go('admin')">家族管理（管理者）</button></div></div>
+<div id="menu" class="menu" onclick="closeMenu(event)"><div class="drawer" onclick="event.stopPropagation()"><h2>メニュー</h2><button onclick="go('home')">残高</button><button onclick="go('history')">履歴</button><button onclick="go('carry')">繰越金</button><button onclick="go('settings')">設定</button><button id="adminMenuButton" style="display:none" onclick="go('admin')">家族管理（管理者）</button></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SUPABASE_URL = 'https://uloukfulszvgwsogiymk.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_-r1eBJZAxHm-XJplPalxyw_p_6R4Fcc';
-const supabaseClient = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_PUBLISHABLE_KEY,
-  {
-    auth: {
-      detectSessionInUrl: true,
-      flowType: 'pkce',
-      persistSession: true,
-      autoRefreshToken: true
-    }
-  }
-);
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: { detectSessionInUrl: true, flowType: 'implicit', persistSession: true, autoRefreshToken: true }
+});
 supabaseClient.auth.onAuthStateChange((event, session) => {
   if(event === 'PASSWORD_RECOVERY'){
     const gate = document.getElementById('familyGate');
@@ -173,6 +165,11 @@ function normalizeFamilyState(saved){
   if(!v.ledgers){v.ledgers={JPY:{cycles:v.cycles||{},events:v.events||[]}};delete v.cycles;delete v.events;}
   v.currency=v.currency||'JPY';
   if(!v.ledgers[v.currency])v.ledgers[v.currency]={cycles:{},events:[]};
+  Object.values(v.ledgers).forEach(ledger=>{
+    if(!ledger.cycles)ledger.cycles={};
+    if(!ledger.events)ledger.events=[];
+    if(!Array.isArray(ledger.balanceBaselines))ledger.balanceBaselines=[];
+  });
   return v;
 }
 function attachLedgerAliases(){
@@ -180,29 +177,22 @@ function attachLedgerAliases(){
   Object.defineProperty(state,'events',{configurable:true,enumerable:false,get(){return state.ledgers[state.currency].events},set(v){state.ledgers[state.currency].events=v}});
 }
 function hasMeaningfulLocalData(v){
-  if(!v)return false;
-
+  if(!v || typeof v!=='object')return false;
   const ledgers=v.ledgers||{};
-
-  return Object.values(ledgers).some(x=>{
-    const hasEvents=(x.events||[]).length>0;
-    const hasIncome=Object.values(x.cycles||{}).some(c=>Number(c.income)>0);
-
-    return hasEvents || hasIncome;
+  return Object.values(ledgers).some(ledger=>{
+    if(!ledger || typeof ledger!=='object')return false;
+    const events=Array.isArray(ledger.events)?ledger.events:[];
+    const cycles=ledger.cycles||{};
+    const baselines=Array.isArray(ledger.balanceBaselines)?ledger.balanceBaselines:[];
+    return events.length>0 || baselines.length>0 || Object.values(cycles).some(c=>Number(c?.income||0)!==0);
   });
 }
-
-function syncStatus(message){
-  const el=document.getElementById('syncStatus');
-  if(el) el.textContent=message;
-}
-function familyStorageKey(userId){ return 'simpleBalanceApp.family.v1:' + userId; }
+function syncStatus(message){const el=document.getElementById('syncStatus');if(el)el.textContent=message;}
+function familyStorageKey(userId){return 'simpleBalanceApp.family.v1:'+userId;}
 async function familyLoadUser(user){
-  if(!user || appInitialized) return;
-  syncUser=user;
-  KEY=familyStorageKey(user.id);
-  let saved=null;
-  try{saved=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){saved=null;}
+  if(!user || appInitialized)return;
+  syncUser=user; KEY=familyStorageKey(user.id);
+  let saved=null; try{saved=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){saved=null;}
   state=normalizeFamilyState(saved);
   const meta=readSyncMeta();
   syncRevision=Number.isInteger(meta.revision)?meta.revision:null;
@@ -212,251 +202,85 @@ async function familyLoadUser(user){
   attachLedgerAliases();
   document.body.classList.add('family-authenticated');
   const status=document.getElementById('familyAccountStatus');
-  if(status) status.textContent='ログイン中：'+(user.email||'登録済みアカウント');
-  appInitialized=true;
-  syncReady=false;
-  initApp();
+  if(status)status.textContent='ログイン中：'+(user.email||'登録済みアカウント');
+  appInitialized=true; syncReady=false; initApp();
   await initializeCloudSync(!!saved);
   await initFamilyAdminPanel();
 }
 async function fetchCloudRow(){
-  const {data,error}=await supabaseClient.from('family_user_data')
-    .select('payload,revision,updated_at').eq('user_id',syncUser.id).maybeSingle();
-  if(error)throw error;
-  return data;
+  if(!syncUser)throw new Error('ログインしていません。');
+  const {data,error}=await supabaseClient.from('family_user_data').select('payload,revision,updated_at').eq('user_id',syncUser.id).maybeSingle();
+  if(error)throw error; return data;
 }
 async function initializeCloudSync(hadLocal){
+  syncReady=false;
   try{
     const remote=await fetchCloudRow();
-
-    if(!remote){
-      syncRevision=null;
-      syncReady=false;
-      syncConflict=false;
-      cloudStatus(
-        hadLocal
-          ? 'クラウドにデータはありません。端末内のデータは保持されています。内容を確認してから「この端末のデータをクラウドへ保存」を選んでください。'
-          : 'クラウドデータはまだありません。端末内のデータを確認し、必要な場合のみ保存してください。'
-      );
-      return;
-    }
-
+    if(!remote){syncRevision=null;syncConflict=false;cloudStatus(hadLocal?'クラウドにデータはありません。端末内のデータは保持されています。内容を確認してから手動で保存してください。':'クラウドデータはありません。必要な場合のみ端末データを手動で保存してください。');return;}
     const localRaw=localStorage.getItem(KEY);
     const remoteHasData=hasMeaningfulLocalData(remote.payload);
-
-    if((!hadLocal || !localRaw) && !remoteHasData){
-      syncRevision=Number(remote.revision);
-      cloudUpdatedAt=remote.updated_at;
-      syncReady=false;
-      syncConflict=true;
-      cloudStatus('クラウドに実際の収入・支出データはありません。端末内のデータは保持し、空のクラウドデータを自動復元しません。');
-      return;
-    }
-    if(!hadLocal || !localRaw){
-      state=normalizeFamilyState(remote.payload);
-      attachLedgerAliases();
-      localSaveStamp=Date.now();
-      syncedSaveStamp=localSaveStamp;
-      syncRevision=Number(remote.revision);
-      cloudUpdatedAt=remote.updated_at;
-      localStorage.setItem(KEY,JSON.stringify(state));
-      writeSyncMeta();
-      initApp();
-      syncReady=true;
-      syncConflict=false;
-      cloudStatus('クラウドのデータをこの端末に復元しました。');
-      return;
-    }
-
+    if((!hadLocal||!localRaw)&&!remoteHasData){syncRevision=Number(remote.revision);cloudUpdatedAt=remote.updated_at;syncConflict=true;cloudStatus('クラウドに家計データがありません。空データを自動復元せず、端末内データも変更しません。');return;}
+    if(!hadLocal||!localRaw){await applyRemote(remote);return;}
     const localDirty=localSaveStamp>syncedSaveStamp;
-
-    if(syncRevision===Number(remote.revision) && syncRevision!==null){
-      if(localDirty){
-        syncReady=false;
-        syncConflict=true;
-        cloudStatus('この端末に未同期の変更があります。内容を確認してから「この端末のデータをクラウドへ保存」を選んでください。');
-      }else{
-        syncReady=true;
-        syncConflict=false;
-        cloudStatus('同期済み · '+formatCloudTime(remote.updated_at));
-      }
-      return;
-    }
-
-    syncReady=false;
-    syncConflict=true;
-    cloudStatus('端末内とクラウドのデータを自動で上書きしないよう、同期を停止しました。内容を確認してから復元または保存を選んでください。');
-
-  }catch(e){
-    syncReady=false;
-    cloudStatus('クラウド確認に失敗しました。端末内のデータは保持されています。');
-    console.error('cloud init',e);
-  }
+    if(syncRevision===Number(remote.revision)&&syncRevision!==null&&!localDirty){syncReady=true;syncConflict=false;cloudUpdatedAt=remote.updated_at;cloudStatus('同期済み · '+formatCloudTime(remote.updated_at));return;}
+    syncRevision=Number(remote.revision);cloudUpdatedAt=remote.updated_at;syncReady=false;syncConflict=true;
+    cloudStatus('端末内とクラウドの内容が一致しない可能性があります。自動上書きを停止しました。内容を確認して復元または保存を選んでください。');
+  }catch(e){syncReady=false;cloudStatus('クラウド確認に失敗しました。端末内データは保持されています。');console.error('cloud init',e);}
 }
-function formatCloudTime(value){
-  if(!value)return '時刻不明';
-  const d=new Date(value);
-  return Number.isNaN(d.getTime())?'時刻不明':d.toLocaleString('ja-JP');
-}
+function formatCloudTime(value){if(!value)return '時刻不明';const d=new Date(value);return Number.isNaN(d.getTime())?'時刻不明':d.toLocaleString('ja-JP');}
 async function applyRemote(remote){
-  if(!remote)return;
-  state=normalizeFamilyState(remote.payload);
-  attachLedgerAliases();
-  localSaveStamp=Date.now();
-  syncedSaveStamp=localSaveStamp;
-  syncRevision=Number(remote.revision);
-  cloudUpdatedAt=remote.updated_at;
-  localStorage.setItem(KEY,JSON.stringify(state));
-  writeSyncMeta();
-  syncConflict=false;syncReady=true;
-  initApp();
+  if(!remote||!hasMeaningfulLocalData(remote.payload))throw new Error('クラウド側に復元できる家計データがありません。');
+  state=normalizeFamilyState(remote.payload);attachLedgerAliases();
+  localSaveStamp=Date.now();syncedSaveStamp=localSaveStamp;syncRevision=Number(remote.revision);cloudUpdatedAt=remote.updated_at;
+  localStorage.setItem(KEY,JSON.stringify(state));writeSyncMeta();syncConflict=false;syncReady=true;initApp();
   cloudStatus('クラウドから復元しました · '+formatCloudTime(remote.updated_at));
 }
-async function pushLocalToCloud(){
-  if(!syncUser||!KEY)return;
-  const snapshot=JSON.parse(JSON.stringify(state));
-  const stamp=localSaveStamp||Date.now();
+async function pushLocalToCloud(expectedRevision=syncRevision){
+  if(!syncUser||!KEY)return false;
+  const snapshot=JSON.parse(JSON.stringify(state));const stamp=localSaveStamp||Date.now();
   cloudStatus('クラウドへ保存しています…');
-  const {data,error}=await supabaseClient.rpc('save_family_user_data',{
-    p_payload:snapshot,p_expected_revision:syncRevision
-  });
-  if(error){
-    cloudStatus('クラウド保存に失敗しました。端末内のデータは保持されています。');
-    console.error('cloud save',error);return false;
-  }
+  const {data,error}=await supabaseClient.rpc('save_family_user_data',{p_payload:snapshot,p_expected_revision:expectedRevision});
+  if(error){syncReady=false;cloudStatus('クラウド保存に失敗しました。端末内データは保持されています。');console.error('cloud save',error);return false;}
   const result=Array.isArray(data)?data[0]:data;
-  if(!result||!result.ok){
-    syncReady=false;syncConflict=true;
-    cloudStatus('別の端末で先に更新されました。データは上書きしていません。設定画面から復元または保存を選んでください。');
-    return false;
-  }
-  syncRevision=Number(result.revision);
-  cloudUpdatedAt=result.updated_at;
-  syncedSaveStamp=stamp;
-  writeSyncMeta();
-  syncConflict=false;syncReady=true;
+  if(!result||result.ok!==true||!Number.isFinite(Number(result.revision))){syncReady=false;syncConflict=true;cloudStatus('保存結果を確認できません。クラウドを再確認するまで自動同期を停止しました。');return false;}
+  syncRevision=Number(result.revision);cloudUpdatedAt=result.updated_at||null;syncedSaveStamp=stamp;writeSyncMeta();syncConflict=false;syncReady=true;
   cloudStatus('同期済み · '+formatCloudTime(cloudUpdatedAt));
-  if(localSaveStamp>stamp) scheduleSync();
   return true;
 }
 function scheduleSync(){
   if(!syncReady||!syncUser||syncConflict)return;
   if(syncTimer)clearTimeout(syncTimer);
   syncTimer=setTimeout(async()=>{
-    if(syncBusy)return;
-    syncBusy=true;
-    try{await pushLocalToCloud();}finally{syncBusy=false;}
+    syncTimer=null;if(syncBusy){scheduleSync();return;}
+    syncBusy=true;try{await pushLocalToCloud();}finally{syncBusy=false;if(localSaveStamp>syncedSaveStamp&&syncReady&&!syncConflict)scheduleSync();}
   },1200);
 }
 async function syncNow(){
-  if(!syncUser)return;
-  if(!syncReady){
-    await initializeCloudSync(!!localStorage.getItem(KEY));
-    if(!syncReady)return;
-  }
-  if(syncBusy)return;
+  if(!syncUser)return false;if(syncBusy)return false;
   if(syncTimer){clearTimeout(syncTimer);syncTimer=null;}
-  syncBusy=true;
-  try{
+  syncBusy=true;try{
     const remote=await fetchCloudRow();
-    if(remote && syncRevision!==null && Number(remote.revision)!==syncRevision){
-      syncReady=false;syncConflict=true;
-      cloudStatus('別の端末で更新されています。勝手な上書きはしていません。復元または保存を選んでください。');
-      return;
-    }
-    if(remote && syncRevision===null){
-      syncReady=false;syncConflict=true;
-      cloudStatus('クラウド側にもデータがあります。復元または保存を選んでください。');
-      return;
-    }
-    await pushLocalToCloud();
-  }catch(e){cloudStatus('同期できませんでした。端末内のデータは保持されています。');console.error(e);}
-  finally{syncBusy=false;}
+    if(!remote){syncReady=false;syncConflict=true;cloudStatus('クラウドデータがありません。内容を確認してから手動保存してください。');return false;}
+    if(syncRevision!==Number(remote.revision)){syncReady=false;syncConflict=true;cloudStatus('クラウド側の更新を検出しました。自動上書きしていません。復元または保存を選んでください。');return false;}
+    syncReady=true;syncConflict=false;return await pushLocalToCloud();
+  }catch(e){cloudStatus('同期に失敗しました。端末内データは保持されています。');console.error('sync now',e);return false;}finally{syncBusy=false;}
 }
 async function restoreCloudToDevice(){
-  if(!syncUser)return;
-  try{
-    const remote=await fetchCloudRow();
-
-    if(!remote){
-      alert('クラウドに復元できるデータがありません。');
-      return;
-    }
-
-    if(!hasMeaningfulLocalData(remote.payload)){
-      alert('クラウドに実際の収入・支出データがありません。端末内のデータを保護するため、復元を中止しました。');
-      cloudStatus('クラウドに実際の収入・支出データがないため、復元を中止しました。端末内のデータは変更していません。');
-      return;
-    }
-
-    if(!confirm('クラウドの収入・支出データで、この端末のデータを置き換えます。事前に必要ならバックアップを保存してください。続けますか？'))return;
-
-    await applyRemote(remote);
-  }catch(e){
-    alert('クラウドから復元できませんでした。端末内のデータは変更していません。');
-    console.error(e);
-  }
+  if(!syncUser||syncBusy)return false;
+  if(!confirm('クラウドの家計データで、この端末のデータを置き換えます。先に端末のバックアップを保存してください。続けますか？'))return false;
+  syncBusy=true;try{const remote=await fetchCloudRow();if(!remote||!hasMeaningfulLocalData(remote.payload)){cloudStatus('復元できるクラウドデータがありません。端末内データは変更していません。');return false;}await applyRemote(remote);alert('クラウドのデータをこの端末に復元しました。');return true;}catch(e){cloudStatus('復元に失敗しました。端末内データは保持されています。');console.error('restore',e);return false;}finally{syncBusy=false;}
 }
-
 async function uploadDeviceToCloud(){
-  if(!syncUser || !KEY)return;
-  if(syncBusy)return;
-
-  syncBusy=true;
-
-  try{
-    const remote=await fetchCloudRow();
-
-    if(!hasMeaningfulLocalData(state)){
-      syncReady=false;
-      syncConflict=true;
-      alert('この端末に収入・支出データがありません。保存を中止しました。');
-      return;
+  if(!syncUser||syncBusy)return false;
+  if(!hasMeaningfulLocalData(state)){alert('保存できる家計データがありません。');return false;}
+  if(!confirm('この端末の家計データをクラウドへ保存します。クラウド側のデータを更新する場合があります。端末のバックアップを保存済みで、内容を確認しましたか？'))return false;
+  syncBusy=true;try{const latest=await fetchCloudRow();const latestRevision=latest?Number(latest.revision):null;
+    if(syncRevision!==latestRevision && (syncRevision!==null||latestRevision!==null)){
+      const detail=latest?'クラウドには別の更新があります（revision '+latestRevision+'）。':'クラウド側の保存状態が変わっています。';
+      if(!confirm(detail+'\n\n確認したうえで、この端末の内容でクラウドを置き換えますか？')){syncReady=false;syncConflict=true;cloudStatus('クラウドとの相違を確認しました。上書きは行っていません。');return false;}
     }
-
-    if(remote){
-      if(syncRevision===null || Number(remote.revision)!==syncRevision){
-        syncReady=false;
-        syncConflict=true;
-        cloudStatus('クラウド側のデータと版が一致しません。安全のため保存を中止しました。');
-        alert('クラウド側のデータと一致しません。保存を中止しました。');
-        return;
-      }
-    }else if(syncRevision!==null){
-      syncReady=false;
-      syncConflict=true;
-      cloudStatus('クラウドデータが見つかりません。安全のため保存を中止しました。');
-      alert('クラウドデータが見つかりません。保存を中止しました。');
-      return;
-    }
-
-    const message=remote
-      ? 'クラウドの現在の版（revision '+remote.revision+'）を確認しました。この端末のデータで更新します。続けますか？'
-      : 'このアカウントのクラウドデータはまだありません。この端末のデータを初回保存します。続けますか？';
-
-    if(!confirm(message))return;
-
-    if(remote){
-      syncRevision=Number(remote.revision);
-    }else{
-      syncRevision=null;
-    }
-
-    syncReady=true;
-    syncConflict=false;
-    localSaveStamp=Date.now();
-
-    await pushLocalToCloud();
-
-  }catch(e){
-    syncReady=false;
-    syncConflict=true;
-    cloudStatus('クラウドの確認に失敗しました。端末内のデータは保持されています。');
-    console.error(e);
-    alert('クラウドの確認に失敗しました。端末内のデータは変更していません。');
-  }finally{
-    syncBusy=false;
-  }
+    const ok=await pushLocalToCloud(latestRevision);if(ok)alert('この端末のデータをクラウドへ保存しました。');return ok;
+  }catch(e){cloudStatus('アップロードに失敗しました。端末内データは保持されています。');console.error('upload',e);return false;}finally{syncBusy=false;}
 }
 async function sendPasswordRecovery(){
   const email=document.getElementById('syncEmail').value.trim();
@@ -533,7 +357,7 @@ async function familyLogin(){
   alert('ログイン失敗：'+(error.code||error.message||'原因不明'));
   return;
 }
-  familyLoadUser(data.user);
+  await familyLoadUser(data.user);
   syncStatus('ログインしました。');
 }
 async function familySignUp(){
@@ -544,19 +368,22 @@ async function familySignUp(){
   syncStatus('登録中…');
   const {data,error}=await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:location.href.split('#')[0]}});
   if(error){syncStatus('登録できませんでした。');alert('新規登録に失敗しました。');return;}
-  if(data.session){familyLoadUser(data.user);syncStatus('登録してログインしました。');}
+  if(data.session){await familyLoadUser(data.user);syncStatus('登録してログインしました。');}
   else{syncStatus('確認メールを送りました。メール内のリンクを開いてからログインしてください。');alert('確認メールを送信しました。メールを確認してください。');}
 }
 async function familyLogout(){
-  await supabaseClient.auth.signOut();
-  syncUser=null;appInitialized=false;KEY=null;syncReady=false;syncConflict=false;syncRevision=null;if(syncTimer)clearTimeout(syncTimer);
+  if(syncBusy){alert('同期処理が終わってからログアウトしてください。');return false;}
+  if(!confirm('ログアウトしますか？端末内のデータは削除されません。'))return false;
+  const {error}=await supabaseClient.auth.signOut();
+  if(error){cloudStatus('ログアウトできませんでした。');console.error('logout',error);return false;}
+  if(syncTimer){clearTimeout(syncTimer);syncTimer=null;}
+  syncUser=null;KEY=null;appInitialized=false;syncReady=false;syncConflict=false;
   document.body.classList.remove('family-authenticated');
-  document.getElementById('syncPassword').value='';
-  syncStatus('ログアウトしました。');
+  syncStatus('ログアウトしました。');return true;
 }
 async function syncLogout(){ return familyLogout(); }
   let state={startDay:null,cycles:{},events:[],size:'medium'};
-let input='0', mode='expense', historyMode='daily';
+let input='0', mode='expense', historyMode='daily', commitInProgress=false;
 const CURRENCIES={JPY:{symbol:'¥',locale:'ja-JP'},USD:{symbol:'$',locale:'en-US'},CAD:{symbol:'CA$',locale:'en-CA'},GBP:{symbol:'£',locale:'en-GB'},EUR:{symbol:'€',locale:'de-DE'}};
 const currencySymbol=()=>CURRENCIES[state.currency]?.symbol||'¥';
 const yen=n=>Number(n||0).toLocaleString(CURRENCIES[state.currency]?.locale||'ja-JP',{maximumFractionDigits:0});
@@ -569,119 +396,188 @@ function save(){
 }
 function changeCurrency(){const next=document.getElementById('currencySelect').value;if(next===state.currency)return;if(!confirm('通貨を「'+next+'」に切り替えます。金額は換算されず、通貨ごとに別々の家計簿として保存されます。切り替えますか？')){document.getElementById('currencySelect').value=state.currency;return;}state.currency=next;if(!state.ledgers[next])state.ledgers[next]={cycles:{},events:[]};save();render();alert('通貨を切り替えました。');}
 function daysInMonth(y,m){return new Date(y,m+1,0).getDate()}
-function cycleStart(d=new Date()){
- const y=d.getFullYear(),m=d.getMonth(),day=state.startDay;
+function dateKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function parseDateKey(k){const a=String(k||'').split('-').map(Number);return a.length===3&&a.every(Number.isFinite)?new Date(a[0],a[1]-1,a[2]):null}
+function addDays(d,n){return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n)}
+function nthWeekday(year,month,weekday,n){const first=new Date(year,month,1);return 1+((weekday-first.getDay()+7)%7)+(n-1)*7}
+const JP_HOLIDAY_CACHE=Object.create(null);
+function jpNationalHolidaySet(year){
+ if(JP_HOLIDAY_CACHE[year])return JP_HOLIDAY_CACHE[year];
+ const set=new Set();
+ const add=(m,d)=>set.add(dateKey(new Date(year,m,d)));
+ add(0,1); add(0,nthWeekday(year,0,1,2));
+ add(1,11); add(1,23);
+ add(2,Math.floor(20.8431+0.242194*(year-1980)-Math.floor((year-1980)/4)));
+ add(3,29); add(4,3); add(4,4); add(4,5);
+ add(6,nthWeekday(year,6,1,3)); add(7,11);
+ add(8,nthWeekday(year,8,1,3));
+ add(8,Math.floor(23.2488+0.242194*(year-1980)-Math.floor((year-1980)/4)));
+ add(9,nthWeekday(year,9,1,2)); add(10,3); add(10,23);
+ const national=[...set].map(parseDateKey).sort((a,b)=>a-b);
+ for(const h of national){
+   if(h.getDay()===0){
+     let sub=addDays(h,1);
+     while(set.has(dateKey(sub)))sub=addDays(sub,1);
+     set.add(dateKey(sub));
+   }
+ }
+ for(let d=new Date(year,0,2),end=new Date(year,11,31);d<end;d=addDays(d,1)){
+   const before=dateKey(addDays(d,-1)),after=dateKey(addDays(d,1)),key=dateKey(d);
+   if(!set.has(key)&&set.has(before)&&set.has(after))set.add(key);
+ }
+ JP_HOLIDAY_CACHE[year]=set;
+ return set;
+}
+function isJapaneseHoliday(d){
+ return jpNationalHolidaySet(d.getFullYear()-1).has(dateKey(d))||
+        jpNationalHolidaySet(d.getFullYear()).has(dateKey(d))||
+        jpNationalHolidaySet(d.getFullYear()+1).has(dateKey(d));
+}
+function isBankBusinessDay(d){
+ const day=d.getDay(),m=d.getMonth(),n=d.getDate();
+ if(day===0||day===6||isJapaneseHoliday(d))return false;
+ if((m===11&&n===31)||(m===0&&n<=3))return false;
+ return true;
+}
+function adjustedPayday(year,month,day){
+ const nominal=new Date(year,month,Math.min(Number(day)||1,daysInMonth(year,month)));
+ let actual=nominal;
+ for(let i=0;i<10&&!isBankBusinessDay(actual);i++)actual=addDays(actual,-1);
+ return actual;
+}
+function nextPaydayDate(from,day){
+ const base=new Date(from.getFullYear(),from.getMonth(),from.getDate());
+ for(let offset=0;offset<4;offset++){
+   const month=new Date(base.getFullYear(),base.getMonth()+offset,1);
+   const candidate=adjustedPayday(month.getFullYear(),month.getMonth(),day);
+   if(candidate>=base)return candidate;
+ }
+ return adjustedPayday(base.getFullYear(),base.getMonth()+4,day);
+}
+function legacyCycleStart(d){
+ const y=d.getFullYear(),m=d.getMonth(),day=Number(state.startDay);
  if(!day)return null;
- let target=day===99?daysInMonth(y,m):Math.min(day,daysInMonth(y,m)); let s=new Date(y,m,target);
- if(d<s){const pm=new Date(y,m-1,1); target=day===99?daysInMonth(pm.getFullYear(),pm.getMonth()):Math.min(day,daysInMonth(pm.getFullYear(),pm.getMonth())); s=new Date(pm.getFullYear(),pm.getMonth(),target)}
- return s;
+ const target=day===99?daysInMonth(y,m):Math.min(day,daysInMonth(y,m));
+ let start=new Date(y,m,target);
+ if(d<start){
+   const pm=new Date(y,m-1,1);
+   const previousTarget=day===99?daysInMonth(pm.getFullYear(),pm.getMonth()):Math.min(day,daysInMonth(pm.getFullYear(),pm.getMonth()));
+   start=new Date(pm.getFullYear(),pm.getMonth(),previousTarget);
+ }
+ return start;
 }
-function cycleKey(d=cycleStart()){return d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):''}
-function cycleLabel(){const s=cycleStart();return s?s.getFullYear()+'年'+(s.getMonth()+1)+'月期':'起点日を設定してください'}
+function lastRecordedCycleStart(d){
+ // 未確認の給与日を過ぎても、実際の残高確認前に空の周期へ移動しない。
+ const cutoff=dateKey(d);
+ const ledgers=state.ledgers||{};
+ const ledger=ledgers[state.currency]||{};
+ const cycles=ledger.cycles||{};
+ const events=Array.isArray(ledger.events)?ledger.events:[];
+ const baselines=Array.isArray(ledger.balanceBaselines)?ledger.balanceBaselines:[];
+ const meaningful=new Set();
+ events.forEach(e=>{if(e&&typeof e.cycle==='string')meaningful.add(e.cycle);});
+ Object.entries(cycles).forEach(([k,c])=>{
+   if(c&&Number(c.income||0)!==0)meaningful.add(k);
+ });
+ baselines.forEach(x=>{if(x&&typeof x.cycleKey==='string')meaningful.add(x.cycleKey);});
+ const valid=[...meaningful].filter(k=>{
+   const parsed=parseDateKey(k);
+   return parsed&&dateKey(parsed)===k&&k<=cutoff;
+ }).sort();
+ return valid.length?parseDateKey(valid[valid.length-1]):null;
+}
+function cycleStart(d=new Date()){
+ const effective=parseDateKey(state.paydayEffectiveFrom);
+ const baselines=state.ledgers[state.currency].balanceBaselines||[];
+ const confirmed=!!(effective&&baselines.some(x=>x&&x.cycleKey===dateKey(effective)));
+ if(!effective){
+   // 初回の給与日周期が確定するまでは、最後に取引を記録した周期を維持する。
+   return lastRecordedCycleStart(d)||legacyCycleStart(d);
+ }
+ if(!state.paydayDay)return legacyCycleStart(d);
+ if(d<effective)return legacyCycleStart(d);
+ // 新周期の実残高が確認されるまでは、直前の記録済み周期を維持する。
+ if(!confirmed)return lastRecordedCycleStart(addDays(effective,-1))||legacyCycleStart(addDays(effective,-1));
+ const months=[-1,0,1].map(offset=>new Date(d.getFullYear(),d.getMonth()+offset,1));
+ const candidates=months.map(m=>adjustedPayday(m.getFullYear(),m.getMonth(),state.paydayDay))
+   .filter(x=>x>=effective&&x<=d).sort((a,b)=>b-a);
+ return candidates[0]||effective;
+}
+function cycleKey(d=cycleStart()){return d?dateKey(d):''}
+function cycleLabel(){const s=cycleStart();return s?s.getFullYear()+'年'+(s.getMonth()+1)+'月期':'給与日を設定してください'}
 function currentCycle(){const k=cycleKey();if(!state.cycles[k])state.cycles[k]={income:0};return state.cycles[k]}
-function balance(){const c=currentCycle();return (c.income||0)+state.events.filter(e=>e.cycle===cycleKey()).reduce((a,e)=>a+(e.type==='income'?e.amount:-e.amount),0)}
-function render(){document.getElementById('cycleLabel').textContent=cycleLabel()+' · '+state.currency;document.getElementById('balanceSymbol').textContent=currencySymbol();document.getElementById('carrySymbol').textContent=currencySymbol();document.getElementById('balance').textContent=yen(balance());renderHistory();renderCarry();document.getElementById('startDay').value=state.startDay||'';document.getElementById('currencySelect').value=state.currency}
-function openMenu(){document.getElementById('menu').classList.add('show')} function closeMenu(){document.getElementById('menu').classList.remove('show')}
-function go(id){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));document.getElementById(id).classList.add('active');closeMenu();render()}
-function openExpense(){mode='expense';input='0';document.getElementById('modalTitle').textContent='支出を入力';showModal()}
-function openIncome(){mode='income';input='0';document.getElementById('modalTitle').textContent='臨時収入を入力';showModal()}
-function openInitialIncome(){mode='initialIncome';input=String(currentCycle().income||0);document.getElementById('modalTitle').textContent='今月の収入を入力';showModal()}
-function showModal(){document.getElementById('amount').textContent=yen(input);document.getElementById('modal').classList.add('show')}
-function closeModal(){document.getElementById('modal').classList.remove('show')}
-function key(k){input=(input==='0'?k:input+k).slice(0,10);showModal()} function clearKey(){input='0';showModal()} function backspace(){input=input.length>1?input.slice(0,-1):'0';showModal()}
-function commitAmount(){
-  let n=Number(input);
-  if(!Number.isFinite(n)||n<0)return;
-  if(n===0&&mode!=='initialIncome')return;
-  let c=currentCycle();
-  if(mode==='expense'&&n>balance()){
-    alert('現在の残高を超える支出は入力できません。');
-    return;
-  }
-  if(mode==='initialIncome'){
-    c.income=n;
-  }else{
-    state.events.push({
-      id:Date.now(),
-      date:new Date().toISOString(),
-      cycle:cycleKey(),
-      type:mode,
-      amount:n
-    });
-  }
-  save();
-  closeModal();
-  render();
+function eventCashDelta(e){return (e.type==='expense'||e.type==='repayment')?-Number(e.amount||0):Number(e.amount||0)}
+function cycleNet(k){
+ const c=state.cycles[k]||{income:0};
+ return Number(c.income||0)+state.events.filter(e=>e.cycle===k).reduce((a,e)=>a+eventCashDelta(e),0);
 }
-function renderHistory(){
-  const el=document.getElementById('historyList');el.replaceChildren();
-  if(historyMode==='daily'){
-    [...state.events].sort((a,b)=>Number(b.id)-Number(a.id)).forEach(e=>{
-      const item=document.createElement('div');item.className='item';
-      const row=document.createElement('div');row.className='row';
-      const label=document.createElement('b');label.textContent=e.type==='expense'?'支出':'収入';
-      const amount=document.createElement('b');amount.textContent=(e.type==='expense'?'-':'+')+currencySymbol()+yen(e.amount);
-      row.append(label,amount);
-      const detail=document.createElement('div');detail.className='small muted';
-      detail.textContent=new Date(e.date).toLocaleString('ja-JP')+' · '+String(e.cycle).slice(0,7).replace('-','年')+'月期';
-      item.append(row,detail);el.appendChild(item);
-    });
-  }else{
-    const sums={};state.events.filter(e=>e.type==='expense').forEach(e=>sums[e.cycle]=(sums[e.cycle]||0)+e.amount);
-    Object.entries(sums).sort().reverse().forEach(([k,v])=>{
-      const item=document.createElement('div');item.className='item row';
-      const label=document.createElement('b');label.textContent=k.slice(0,7).replace('-','年')+'月期';
-      const amount=document.createElement('b');amount.textContent=currencySymbol()+yen(v);
-      item.append(label,amount);el.appendChild(item);
-    });
-  }
-  if(!el.childElementCount){const empty=document.createElement('div');empty.className='empty';empty.textContent='履歴はありません';el.appendChild(empty);}
+function openingBalanceForCycle(k){
+ const baselines=state.ledgers[state.currency].balanceBaselines||[];
+ const baseline=baselines.filter(x=>x&&x.cycleKey&&x.cycleKey<=k).sort((a,b)=>a.cycleKey.localeCompare(b.cycleKey)).pop();
+ if(!baseline)return 0;
+ const priorKeys=[...new Set(Object.keys(state.cycles).concat(state.events.map(e=>e.cycle)))]
+   .filter(v=>v&&v>=baseline.cycleKey&&v<k);
+ return Number(baseline.amount||0)+priorKeys.reduce((sum,prior)=>sum+cycleNet(prior),0);
 }
-function setHistory(m){historyMode=m;document.getElementById('dailyBtn').classList.toggle('on',m==='daily');document.getElementById('monthlyBtn').classList.toggle('on',m==='monthly');renderHistory()}
-function renderCarry(){
-  const entries=Object.entries(state.cycles).map(([k,c])=>{
-    const out=state.events.filter(e=>e.cycle===k).reduce((a,e)=>a+(e.type==='expense'?e.amount:-e.amount),0);
-    return [k,(c.income||0)-Math.max(0,out)];
-  }).filter(x=>x[1]>0);
-  document.getElementById('carryTotal').textContent=yen(entries.reduce((a,x)=>a+x[1],0));
-  const list=document.getElementById('carryList');list.replaceChildren();
-  if(!entries.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='繰越実績はありません';list.appendChild(empty);return;}
-  entries.sort().reverse().forEach(([key,value])=>{
-    const item=document.createElement('div');item.className='item row';
-    const label=document.createElement('span');label.textContent=key.slice(0,7).replace('-','年')+'月期';
-    const amount=document.createElement('b');amount.textContent=currencySymbol()+yen(value);
-    item.append(label,amount);list.appendChild(item);
-  });
+function closingBalanceForCycle(k){return openingBalanceForCycle(k)+cycleNet(k)}
+function balance(){const k=cycleKey();currentCycle();return closingBalanceForCycle(k)}
+function salaryEvent(k=cycleKey()){return state.events.find(e=>e.cycle===k&&e.type==='salary')}
+function hasSalary(k=cycleKey()){const c=state.cycles[k]||{};return Number(c.income||0)>0||!!salaryEvent(k)}
+function debtBalance(){return state.events.reduce((a,e)=>a+(e.type==='loan'?Number(e.amount||0):e.type==='repayment'?-Number(e.amount||0):0),0)}
+function renderSalaryPrompt(){
+ const el=document.getElementById('salaryPrompt');
+ if(!el)return;
+ el.style.display=hasSalary()?'none':'block';
 }
-function saveStartDay(){state.startDay=Number(document.getElementById('startDay').value);save();render();alert('設定を保存しました。')}
-
-function setSize(s){
-  state.size=s;
-  document.documentElement.style.fontSize=
-    s==='large'?'19px':s==='small'?'14px':'16px';
+function render(){
+ const currentBalance=balance();
+ document.getElementById('cycleLabel').textContent=cycleLabel()+' · '+state.currency;
+ document.getElementById('balanceSymbol').textContent=currencySymbol();
+ document.getElementById('debtBalanceSymbol').textContent=currencySymbol();
+ document.getElementById('debtBalance').textContent=yen(debtBalance());
+ document.getElementById('carrySymbol').textContent=currencySymbol();
+ const balanceEl=document.getElementById('balance');
+ balanceEl.textContent=yen(currentBalance);
+ balanceEl.classList.toggle('danger',currentBalance<0);
+ renderSalaryPrompt();
+ renderRecentTransactions();
+ renderHistory();renderCarry();
+ const paydaySelect=document.getElementById('paydayDay');
+ if(paydaySelect)paydaySelect.value=state.pendingPaydayDay||state.paydayDay||'';
+ const note=document.getElementById('paydayEffectiveNote');
+ if(note){
+   const pending=!!state.pendingPaydayDay&&!!state.pendingPaydayEffectiveFrom;
+   const date=pending?state.pendingPaydayEffectiveFrom:state.paydayEffectiveFrom;
+   note.textContent=date?(pending?'次回から適用する給与日周期：':'現在の給与日周期：')+date:'給与日周期はまだ開始していません。';
+ }
+ const status=document.getElementById('paydayTransitionStatus');
+ const confirmButton=document.getElementById('confirmPaydayButton');
+ if(status&&confirmButton){
+   const pendingDate=parseDateKey(state.pendingPaydayEffectiveFrom);
+   const today=new Date();today.setHours(0,0,0,0);
+   const due=!!(pendingDate&&pendingDate<=today);
+   confirmButton.style.display=due?'block':'none';
+   status.textContent=!pendingDate?'給与日を保存すると、次の給与日に実際の残高を確認して新周期を開始できます。':due?'新周期の開始日です。実際の残高を確認するまで、旧周期のままです。':state.pendingPaydayEffectiveFrom+'に新周期へ切り替える予定です。';
+ }
+ document.getElementById('currencySelect').value=state.currency;
 }
-
-
-
-function exportBackup(){
-  try{
-    const raw=localStorage.getItem(KEY);
-    if(!raw){alert('保存されているデータが見つかりません。');return;}
-    const parsed=JSON.parse(raw);
-    const backup={app:'simple-balance',formatVersion:1,createdAt:new Date().toISOString(),data:parsed};
-    const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json;charset=utf-8'});
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement('a');
-    a.href=url;
-    a.download='simple-balance-backup-'+new Date().toISOString().slice(0,10)+'.json';
-    document.body.appendChild(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
-    alert('バックアップファイルを作成しました。保存先を確認してください。');
-  }catch(e){alert('バックアップを作成できませんでした。データは変更していません。');}
+function adminLedgerCycleNet(ledger,cycleKey){
+  const cycle=(ledger.cycles||{})[cycleKey]||{};
+  return Number(cycle.income||0)+(ledger.events||[]).filter(e=>String(e.cycle)===String(cycleKey))
+    .reduce((sum,e)=>sum+((e.type==='expense'||e.type==='repayment')?-1:1)*Number(e.amount||0),0);
 }
-
-
-
+function adminLedgerClosingBalance(ledger,cycleKey){
+  const baselines=Array.isArray(ledger.balanceBaselines)?ledger.balanceBaselines:[];
+  const baseline=baselines.filter(x=>x&&x.cycleKey&&x.cycleKey<=cycleKey)
+    .sort((a,b)=>String(a.cycleKey).localeCompare(String(b.cycleKey))).pop();
+  if(!baseline)return adminLedgerCycleNet(ledger,cycleKey);
+  const priorKeys=[...new Set(Object.keys(ledger.cycles||{}).concat((ledger.events||[]).map(e=>String(e.cycle||''))))]
+    .filter(k=>k&&k>=baseline.cycleKey&&k<cycleKey);
+  return Number(baseline.amount||0)+priorKeys.reduce((sum,k)=>sum+adminLedgerCycleNet(ledger,k),0)+adminLedgerCycleNet(ledger,cycleKey);
+}
+function adminEventLabel(type){
+  return ({salary:'給与',income:'臨時収入',expense:'支出',loan:'借入',repayment:'借入返済'})[type]||'取引';
+}
 function adminCycleKeyForDate(dateValue,startDay){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(dateValue))throw new Error('日付は YYYY-MM-DD で入力してください。');
   const [year,month,day]=dateValue.split('-').map(Number);
@@ -729,9 +625,12 @@ async function adminEditTransaction(member,row,payload,currency,event){
   const currentDate=String(event.date||'').slice(0,10);
   const dateValue=prompt('訂正後の日付（YYYY-MM-DD）',currentDate);
   if(dateValue===null)return;
-  const typeValue=prompt('取引区分を入力してください。\\n1：支出　2：収入',event.type==='expense'?'1':'2');
+  const typeOptions=['salary','income','expense','loan','repayment'];
+  const currentType=typeOptions.indexOf(event.type);
+  if(currentType<0){alert('この取引区分は訂正対象にできません。');return;}
+  const typeValue=prompt('訂正後の取引区分を番号で入力してください。\\n1：給与　2：臨時収入　3：支出　4：借入　5：借入返済',String(currentType+1));
   if(typeValue===null)return;
-  if(!['1','2'].includes(typeValue)){alert('取引区分は 1 または 2 で入力してください。');return;}
+  if(!/^[1-5]$/.test(typeValue)){alert('取引区分は 1～5 の番号で入力してください。');return;}
   const amountValue=prompt('訂正後の金額（1円以上の整数）',String(event.amount));
   if(amountValue===null)return;
   const amount=Number(amountValue);
@@ -747,9 +646,9 @@ async function adminEditTransaction(member,row,payload,currency,event){
   if(!target){alert('訂正対象の取引が見つかりません。画面を更新してください。');return;}
   target.date=new Date(dateValue+'T12:00:00').toISOString();
   target.cycle=cycle;
-  target.type=typeValue==='1'?'expense':'income';
+  target.type=typeOptions[Number(typeValue)-1];
   target.amount=amount;
-  if(!confirm('次の内容に訂正します。\\n'+dateValue+' / '+(target.type==='expense'?'支出':'収入')+' / '+amount.toLocaleString('ja-JP')+'\\n実行しますか？'))return;
+  if(!confirm('次の内容に訂正します。\\n'+dateValue+' / '+adminEventLabel(target.type)+' / '+amount.toLocaleString('ja-JP')+'\\n実行しますか？'))return;
   await adminSubmitTransactionChange(member,row,next,event.id,'edit_transaction');
 }
 async function adminDeleteTransaction(member,row,payload,currency,event){
@@ -802,34 +701,43 @@ async function initFamilyAdminPanel(){
         const empty=document.createElement('p');empty.className='small muted';empty.textContent='クラウド履歴はありません。';card.appendChild(empty);
       }else{
         const meta=document.createElement('p');meta.className='small muted';meta.textContent='更新：'+formatCloudTime(row.updated_at)+' · revision '+row.revision;card.appendChild(meta);
-        const payload=normalizeFamilyState(row.payload);
+        const rawPayload=JSON.parse(JSON.stringify(row.payload));
+        const payload=normalizeFamilyState(JSON.parse(JSON.stringify(row.payload)));
         Object.entries(payload.ledgers||{}).forEach(([currency,ledger])=>{
           const title=document.createElement('b');title.textContent=currency;card.appendChild(title);
-          const cycleKeys=[...new Set([...Object.keys(ledger.cycles||{}),...(ledger.events||[]).map(e=>String(e.cycle||''))].filter(Boolean))].sort().reverse();
+          const cycleKeys=[...new Set([
+            ...Object.keys(ledger.cycles||{}),
+            ...(ledger.events||[]).map(e=>String(e.cycle||'')),
+            ...(ledger.balanceBaselines||[]).map(x=>String(x.cycleKey||''))
+          ].filter(Boolean))].sort().reverse();
           if(cycleKeys.length){
             const latestCycle=cycleKeys[0];
-            const cycleBase=Number((ledger.cycles||{})[latestCycle]?.income||0);
-            const cycleNet=(ledger.events||[]).filter(e=>String(e.cycle)===latestCycle).reduce((sum,e)=>sum+(e.type==='income'?1:-1)*Number(e.amount||0),0);
+            const latestBalance=adminLedgerClosingBalance(ledger,latestCycle);
             const balanceLine=document.createElement('div');balanceLine.className='item';
             const balanceLabel=document.createElement('div');balanceLabel.className='small muted';balanceLabel.textContent='最新登録周期（'+latestCycle+'）の残高';
-            const balanceAmount=document.createElement('b');balanceAmount.textContent=currency+' '+(cycleBase+cycleNet).toLocaleString('ja-JP');
+            const balanceAmount=document.createElement('b');balanceAmount.textContent=currency+' '+latestBalance.toLocaleString('ja-JP');
             balanceLine.append(balanceLabel,balanceAmount);card.appendChild(balanceLine);
           }
+          const debtBalance=(ledger.events||[]).reduce((sum,e)=>sum+(e.type==='loan'?Number(e.amount||0):e.type==='repayment'?-Number(e.amount||0):0),0);
+          const debtLine=document.createElement('div');debtLine.className='item';
+          const debtLabel=document.createElement('div');debtLabel.className='small muted';debtLabel.textContent='借入残高';
+          const debtAmount=document.createElement('b');debtAmount.textContent=currency+' '+debtBalance.toLocaleString('ja-JP');
+          debtLine.append(debtLabel,debtAmount);card.appendChild(debtLine);
           const events=[...(ledger.events||[])].sort((a,b)=>new Date(b.date)-new Date(a.date));
           if(!events.length){const p=document.createElement('p');p.className='small muted';p.textContent='取引履歴なし';card.appendChild(p);}
           events.forEach(event=>{
             const line=document.createElement('div');line.className='item';
             const rowLine=document.createElement('div');rowLine.className='row';
-            const type=document.createElement('span');type.textContent=event.type==='expense'?'支出':'収入';
-            const amount=document.createElement('b');amount.textContent=(event.type==='expense'?'-':'+')+currency+' '+Number(event.amount||0).toLocaleString('ja-JP');
+            const type=document.createElement('span');type.textContent=adminEventLabel(event.type);
+            const amount=document.createElement('b');amount.textContent=((event.type==='expense'||event.type==='repayment')?'-':'+')+currency+' '+Number(event.amount||0).toLocaleString('ja-JP');
             rowLine.append(type,amount);
             const detail=document.createElement('div');detail.className='small muted';detail.textContent=String(event.date||'').slice(0,10)+' · '+String(event.cycle||'');
             line.append(rowLine,detail);
             const controls=document.createElement('div');controls.className='row';controls.style.marginTop='8px';
             const editButton=document.createElement('button');editButton.className='secondary';editButton.textContent='訂正';
-            editButton.addEventListener('click',()=>adminEditTransaction(member,row,payload,currency,event));
+            editButton.addEventListener('click',()=>adminEditTransaction(member,row,rawPayload,currency,event));
             const deleteButton=document.createElement('button');deleteButton.className='dangerbtn';deleteButton.textContent='削除';
-            deleteButton.addEventListener('click',()=>adminDeleteTransaction(member,row,payload,currency,event));
+            deleteButton.addEventListener('click',()=>adminDeleteTransaction(member,row,rawPayload,currency,event));
             controls.append(editButton,deleteButton);line.appendChild(controls);card.appendChild(line);
           });
         });
@@ -853,48 +761,278 @@ async function initFamilyAdminPanel(){
   }
 }
 
-function validCycleKey(value){
-  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
-  const [y,m,d]=value.split('-').map(Number),date=new Date(y,m-1,d);
-  return date.getFullYear()===y&&date.getMonth()===m-1&&date.getDate()===d;
+function openMenu(){document.getElementById('menu').classList.add('show')} function closeMenu(){document.getElementById('menu').classList.remove('show')}
+function go(id){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));document.getElementById(id).classList.add('active');closeMenu();render()}
+function openExpense(){mode='expense';input='0';document.getElementById('modalTitle').textContent='支出を入力';showModal()}
+function openIncome(){mode='income';input='0';document.getElementById('modalTitle').textContent='臨時収入を入力';showModal()}
+function openSalary(){
+ const old=salaryEvent();
+ mode='salary';
+ input=String(old?old.amount:(currentCycle().income||0)||0);
+ document.getElementById('modalTitle').textContent=hasSalary()?'給与額を修正':'給与を入力';
+ showModal();
 }
-function validateAndSanitizeBackupData(raw){
-  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('データ形式が正しくありません。');
-  const allowed=['JPY','USD','CAD','GBP','EUR'];
-  const normalized=normalizeFamilyState(JSON.parse(JSON.stringify(raw)));
-  if(!allowed.includes(normalized.currency))throw new Error('通貨の設定が正しくありません。');
-  const start=normalized.startDay;
-  if(start!==null&&(!Number.isInteger(Number(start))||(!(Number(start)>=1&&Number(start)<=31)&&Number(start)!==99)))throw new Error('毎月の起点日の設定が正しくありません。');
-  if(!['small','medium','large'].includes(normalized.size||'medium'))throw new Error('文字サイズの設定が正しくありません。');
-  if(!normalized.ledgers||typeof normalized.ledgers!=='object'||Array.isArray(normalized.ledgers))throw new Error('家計簿データが見つかりません。');
-  const keys=Object.keys(normalized.ledgers);
-  if(keys.length>5||keys.some(k=>!allowed.includes(k)))throw new Error('通貨別データの形式が正しくありません。');
-  const clean={startDay:start===null?null:Number(start),currency:normalized.currency,size:normalized.size||'medium',ledgers:{}};
-  for(const currency of keys){
-    const ledger=normalized.ledgers[currency];
-    if(!ledger||typeof ledger!=='object'||Array.isArray(ledger)||!Array.isArray(ledger.events)||!ledger.cycles||typeof ledger.cycles!=='object'||Array.isArray(ledger.cycles))throw new Error('家計簿データの形式が正しくありません。');
-    if(ledger.events.length>20000||Object.keys(ledger.cycles).length>2400)throw new Error('記録件数が上限を超えています。');
-    const cycles={};
-    for(const [key,cycle] of Object.entries(ledger.cycles)){
-      if(!validCycleKey(key)||!cycle||typeof cycle!=='object'||Array.isArray(cycle))throw new Error('月別データの形式が正しくありません。');
-      const income=Number(cycle.income||0);
-      if(!Number.isSafeInteger(income)||income<0)throw new Error('収入金額が正しくありません。');
-      cycles[key]={income};
+function openLoan(){mode='loan';input='0';document.getElementById('modalTitle').textContent='借入金を入力';showModal()}
+function openRepayment(){mode='repayment';input='0';document.getElementById('modalTitle').textContent='借入返済を入力';showModal()}
+function showModal(){
+ commitInProgress=false;
+ const commitButton=document.querySelector('#modal .sheet > .primary');
+ if(commitButton)commitButton.disabled=false;
+ document.getElementById('amount').textContent=yen(input);
+ document.getElementById('modal').classList.add('show');
+}
+function closeModal(){document.getElementById('modal').classList.remove('show')}
+function key(k){input=(input==='0'?k:input+k).slice(0,10);showModal()} function clearKey(){input='0';showModal()} function backspace(){input=input.length>1?input.slice(0,-1):'0';showModal()}
+function commitAmount(){
+ if(commitInProgress)return;
+ const n=Number(input);
+ if(!Number.isFinite(n)||n<=0)return;
+ const c=currentCycle(),k=cycleKey(),now=new Date().toISOString();
+ if(mode==='repayment'&&n>debtBalance()){
+   alert('登録されている借入残高を超える返済額は入力できません。');
+   return;
+ }
+ const commitButton=document.querySelector('#modal .sheet > .primary');
+ commitInProgress=true;
+ if(commitButton)commitButton.disabled=true;
+ if(mode!=='salary'){
+   const recentDuplicate=state.events.some(e=>e.type===mode&&Number(e.amount)===n&&
+     Number.isFinite(new Date(e.date).getTime())&&
+     Math.abs(Date.now()-new Date(e.date).getTime())<30000);
+   if(recentDuplicate){
+     const proceed=confirm('直前に同じ種類・同じ金額の取引が登録されています。二重登録の可能性があります。もう一度登録しますか？');
+     if(!proceed){
+       commitInProgress=false;
+       if(commitButton)commitButton.disabled=false;
+       return;
+     }
+   }
+ }
+ let notice='';
+ if(mode==='salary'){
+   const existing=salaryEvent(k);
+   if(existing){existing.amount=n;existing.date=now;notice='給与を修正しました';}
+   else if(Number(c.income||0)>0){c.income=n;notice='給与を修正しました';}
+   else {state.events.push({id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random()),date:now,cycle:k,type:'salary',amount:n});notice='給与を登録しました';}
+ }else{
+   state.events.push({id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random()),date:now,cycle:k,type:mode,amount:n});
+   notice=eventLabel(mode)+' '+currencySymbol()+yen(n)+' を登録しました';
+ }
+ save();closeModal();render();
+ const noticeEl=document.getElementById('transactionNotice');
+ if(noticeEl){noticeEl.textContent='✓ '+notice;noticeEl.style.display='block';}
+}
+function eventLabel(type){
+ return ({salary:'給与',income:'臨時収入',expense:'支出',loan:'借入金',repayment:'借入返済'})[type]||'収入';
+}
+function eventSign(type){return (type==='expense'||type==='repayment')?'-':'+'}
+function decodeDateKeyForDisplay(value){
+ // 保存データには触れず、表示用の日付文字列だけを正規化する。
+ // エンティティが何重にもエスケープされていても、十分な回数だけ復号する。
+ let result=String(value??'');
+ for(let i=0;i<64;i++){
+   const next=result
+     .replace(/&amp;/gi,'&')
+     .replace(/&#x([0-9a-f]+);/gi,(_,hex)=>String.fromCodePoint(parseInt(hex,16)))
+     .replace(/&#([0-9]+);/g,(_,num)=>String.fromCodePoint(Number(num)));
+   if(next===result)break;
+   result=next;
+ }
+ return result;
+}
+function monthlyRows(){
+ const keys=new Set([...Object.keys(state.cycles),...state.events.map(e=>e.cycle)]);
+ // 表示対象は現在の給与日周期まで。将来の空周期キーが保存されていても履歴には出さない。
+ const currentKey=cycleKey();
+ // キーの元データは保持し、検証・並べ替え・表示には正規化した日付を使う。
+ const ordered=[...keys].map(rawKey=>({rawKey,displayKey:decodeDateKeyForDisplay(rawKey)})).filter(x=>{
+   const k=x.displayKey;
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(k))return false;
+   const year=Number(k.slice(0,4));
+   if(year<2000||year>2099)return false;
+   const parsed=parseDateKey(k);
+   return !!parsed&&dateKey(parsed)===k&&(!currentKey||k<=currentKey);
+ }).sort((a,b)=>a.displayKey.localeCompare(b.displayKey));
+ let debt=0;
+ return ordered.map(({rawKey,displayKey})=>{
+   const k=rawKey;
+   const c=state.cycles[k]||{income:0},events=state.events.filter(e=>e.cycle===k);
+   const salary=Number(c.income||0)+events.filter(e=>e.type==='salary').reduce((a,e)=>a+Number(e.amount||0),0);
+   const extra=events.filter(e=>e.type==='income').reduce((a,e)=>a+Number(e.amount||0),0);
+   const loans=events.filter(e=>e.type==='loan').reduce((a,e)=>a+Number(e.amount||0),0);
+   const expenses=events.filter(e=>e.type==='expense').reduce((a,e)=>a+Number(e.amount||0),0);
+   const repayments=events.filter(e=>e.type==='repayment').reduce((a,e)=>a+Number(e.amount||0),0);
+   debt+=loans-repayments;
+   const opening=openingBalanceForCycle(k);
+   const closing=opening+salary+extra+loans-expenses-repayments;
+   return {key:displayKey,opening,salary,extra,loans,expenses,repayments,closing,debt};
+ }).reverse();
+}
+function eventIcon(type){return ({salary:'💴',income:'🎁',expense:'🛍️',loan:'🤝',repayment:'↩️'})[type]||'•';}
+function eventTone(type){return (type==='expense'||type==='repayment')?'#b91c1c':type==='loan'?'#9a3412':'#166534';}
+function eventCardHTML(e,allowDelete=false){
+ const d=new Date(e.date),amount=Number(e.amount||0);
+ const deleteButton=allowDelete&&e.id
+  ? `<button type="button" onclick="deleteTransaction('${encodeURIComponent(String(e.id))}')" style="margin-top:10px;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:8px;padding:7px 10px;font-weight:600">この取引を取り消す</button>`
+  : '';
+ return `<div class="item"><div class="row" style="align-items:center"><div style="display:flex;align-items:center;gap:10px;min-width:0"><span style="width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#f1f5f2;font-size:20px;flex:none">${eventIcon(e.type)}</span><div><b>${eventLabel(e.type)}</b><div class="small muted">${d.toLocaleString('ja-JP')} · 登録済み</div></div></div><b style="color:${eventTone(e.type)};white-space:nowrap">${eventSign(e.type)}${currencySymbol()}${yen(amount)}</b></div>${deleteButton}</div>`;
+}
+function deleteTransaction(encodedId){
+ const id=decodeURIComponent(String(encodedId||''));
+ const index=state.events.findIndex(e=>String(e.id||'')===id);
+ if(index<0){alert('対象の取引が見つかりません。データは変更していません。');return;}
+ const target=state.events[index];
+ const d=new Date(target.date);
+ const detail=d.toLocaleString('ja-JP')+' · '+eventLabel(target.type)+' '+eventSign(target.type)+currencySymbol()+yen(target.amount);
+ if(!confirm('次の取引を1件だけ取り消します。\\n\\n'+detail+'\\n\\nほかの取引記録は変更しません。よろしいですか？'))return;
+ state.events.splice(index,1);
+ save();
+ render();
+ const noticeEl=document.getElementById('transactionNotice');
+ if(noticeEl){noticeEl.textContent='✓ 選択した取引を取り消しました';noticeEl.style.display='block';}
+ alert('選択した取引1件を取り消しました。ほかの取引記録は保持されています。');
+}
+function renderRecentTransactions(){
+ const el=document.getElementById('recentTransactions');if(!el)return;
+ const events=[...state.events].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,5);
+ el.innerHTML=events.map(eventCardHTML).join('')||'<div class="empty">まだ取引はありません</div>';
+}
+function renderHistory(){
+ const el=document.getElementById('historyList');el.innerHTML='';
+ if(historyMode==='daily'){
+   [...state.events].sort((a,b)=>new Date(b.date)-new Date(a.date)).forEach(e=>{
+     el.innerHTML+=eventCardHTML(e,true);
+   });
+ }else{
+   monthlyRows().forEach(r=>{
+     const closeClass=r.closing<0?'danger':'';
+     el.innerHTML+=`<div class="item"><b>${r.key}</b><div class="small muted">月初残高：${currencySymbol()}${yen(r.opening)}</div><div class="small muted">給与：${currencySymbol()}${yen(r.salary)}　臨時収入：${currencySymbol()}${yen(r.extra)}</div><div class="small muted">借入金：<span class="danger">${currencySymbol()}${yen(r.loans)}</span>　支出：${currencySymbol()}${yen(r.expenses)}</div><div class="small muted">借入返済：${currencySymbol()}${yen(r.repayments)}</div><div class="row" style="margin-top:8px"><b>月末残高</b><b class="${closeClass}">${currencySymbol()}${yen(r.closing)}</b></div><div class="row"><span class="small muted">借入残高</span><b class="danger">${currencySymbol()}${yen(r.debt)}</b></div></div>`;
+   });
+ }
+ if(!el.innerHTML)el.innerHTML='<div class="empty">履歴はありません</div>';
+}
+function setHistory(m){historyMode=m;document.getElementById('dailyBtn').classList.toggle('on',m==='daily');document.getElementById('monthlyBtn').classList.toggle('on',m==='monthly');renderHistory()}
+function renderCarry(){
+ const rows=monthlyRows();
+ const current=balance();
+ document.getElementById('carryTotal').textContent=yen(current);
+ document.getElementById('carryTotal').classList.toggle('danger',current<0);
+ // 日付キーはHTML文字列へ連結せず、textContentでそのまま表示する。
+ // これにより「&」などがHTMLエンティティとして解釈・表示される問題を防ぐ。
+ const list=document.getElementById('carryList');
+ list.replaceChildren();
+ if(!rows.length){
+   const empty=document.createElement('div');
+   empty.className='empty';
+   empty.textContent='繰越実績はありません';
+   list.appendChild(empty);
+   return;
+ }
+ rows.forEach(r=>{
+   const item=document.createElement('div');
+   item.className='item row';
+   const date=document.createElement('span');
+   // 正規化済みの日付をtextContentで安全に表示する。
+   date.textContent=decodeDateKeyForDisplay(r.key);
+   const amount=document.createElement('b');
+   amount.className=r.closing<0?'danger':'';
+   amount.textContent=currencySymbol()+yen(r.closing);
+   item.append(date,amount);
+   list.appendChild(item);
+ });
+}
+function confirmPaydayCycle(){
+ const day=Number(state.pendingPaydayDay);
+ const effectiveFrom=state.pendingPaydayEffectiveFrom;
+ if(!Number.isInteger(day)||day<1||day>31||!effectiveFrom){alert('先に基本給料日を保存してください。');return;}
+ const today=new Date();today.setHours(0,0,0,0);
+ const scheduled=parseDateKey(effectiveFrom);
+ if(today<scheduled){alert('新しい給与日（'+effectiveFrom+'）になってから、実際の残高を確認してください。');return;}
+ if(today>scheduled){
+   const next=nextPaydayDate(addDays(today,1),day);
+   state.pendingPaydayEffectiveFrom=dateKey(next);
+   save();render();
+   alert('予定日を過ぎているため、残高を過去の日付へさかのぼって登録しないよう、次回の給与日 '+state.pendingPaydayEffectiveFrom+' に延期しました。');
+   return;
+ }
+ const openingByCurrency={};
+ const selectedCurrency=state.currency;
+ const entered=prompt('本日（'+effectiveFrom+'）の新周期開始時点の残高を入力してください。給与を入力して別途加算する場合は、すでに振り込まれた当日の給与額を差し引いた金額にしてください。通帳・財布などで確認してください。','');
+ if(entered===null)return;
+ const cleaned=String(entered).replace(/,/g,'').trim();
+ if(!cleaned||!Number.isFinite(Number(cleaned))){alert('実際の残高を数字で入力してください。新周期への切り替えは行っていません。');return;}
+ openingByCurrency[selectedCurrency]=Number(cleaned);
+ for(const currency of Object.keys(state.ledgers)){
+   if(currency===selectedCurrency)continue;
+   const ledger=state.ledgers[currency];
+   const hasData=Object.keys(ledger.cycles||{}).length>0||(ledger.events||[]).length>0;
+   if(!hasData){openingByCurrency[currency]=0;continue;}
+   const other=prompt('別通貨（'+currency+'）にも記録があります。その通貨の本日時点の実際の残高を入力してください。確認できない場合はキャンセルしてください。','');
+   if(other===null)return;
+   const value=String(other).replace(/,/g,'').trim();
+   if(!value||!Number.isFinite(Number(value))){alert(currency+'の残高が正しくありません。新周期への切り替えは行っていません。');return;}
+   openingByCurrency[currency]=Number(value);
+ }
+ for(const currency of Object.keys(state.ledgers)){
+   const ledger=state.ledgers[currency];
+   if(!Array.isArray(ledger.balanceBaselines))ledger.balanceBaselines=[];
+   ledger.balanceBaselines=ledger.balanceBaselines.filter(x=>x.cycleKey!==effectiveFrom);
+   ledger.balanceBaselines.push({cycleKey:effectiveFrom,amount:openingByCurrency[currency]||0,createdAt:new Date().toISOString()});
+   ledger.balanceBaselines.sort((a,b)=>a.cycleKey.localeCompare(b.cycleKey));
+ }
+ state.paydayDay=day;
+ state.paydayEffectiveFrom=effectiveFrom;
+ delete state.pendingPaydayDay;
+ delete state.pendingPaydayEffectiveFrom;
+ save();render();
+ alert('本日の実際の残高を月初残高として保存し、新しい給与日周期を開始しました。');
+}
+function savePayday(){
+ const day=Number(document.getElementById('paydayDay').value);
+ if(!Number.isInteger(day)||day<1||day>31){alert('給料日を1日〜31日から選択してください。');return;}
+ const effectiveFrom=dateKey(nextPaydayDate(new Date(),day));
+ state.pendingPaydayDay=day;
+ state.pendingPaydayEffectiveFrom=effectiveFrom;
+ save();render();
+ alert('基本給料日を保存しました。新周期は'+effectiveFrom+'に開始予定です。その日になったら、実際の残高を確認して切り替えます。設定しただけでは残高は変更されません。');
+}
+
+function setSize(s){
+  state.size=s;
+  document.documentElement.style.fontSize=
+    s==='large'?'19px':s==='small'?'14px':'16px';
+}
+
+
+
+function exportBackup(){
+  try{
+    if(!KEY || !syncUser){
+      alert('ローカルデータを確認できません。ログイン状態を確認してください。');
+      return;
     }
-    const events=ledger.events.map(event=>{
-      if(!event||typeof event!=='object'||Array.isArray(event))throw new Error('履歴データの形式が正しくありません。');
-      const id=Number(event.id),amount=Number(event.amount);
-      if(!Number.isSafeInteger(id)||id<0||!Number.isSafeInteger(amount)||amount<=0)throw new Error('履歴の金額または識別番号が正しくありません。');
-      if(!['income','expense'].includes(event.type)||typeof event.date!=='string'||event.date.length>40||!Number.isFinite(Date.parse(event.date))||!validCycleKey(event.cycle))throw new Error('履歴の日付または区分が正しくありません。');
-      if(!cycles[event.cycle])cycles[event.cycle]={income:0};
-      return {id,date:event.date,cycle:event.cycle,type:event.type,amount};
-    });
-    clean.ledgers[currency]={cycles,events};
-  }
-  if(!clean.ledgers[clean.currency])clean.ledgers[clean.currency]={cycles:{},events:[]};
-  if(!hasMeaningfulLocalData(clean))throw new Error('収入・支出の記録が含まれていません。');
-  return clean;
+    const snapshot=JSON.parse(JSON.stringify(state));
+    if(!snapshot || !snapshot.ledgers){
+      alert('保存対象のデータを確認できません。データは変更していません。');
+      return;
+    }
+    const eventCount=Object.values(snapshot.ledgers).reduce((total,ledger)=>{
+      return total + (Array.isArray(ledger.events)?ledger.events.length:0);
+    },0);
+    const backup={app:'simple-balance',formatVersion:1,createdAt:new Date().toISOString(),data:snapshot};
+    const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json;charset=utf-8'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
+    a.href=url;
+    a.download='simple-balance-backup-'+stamp+'.json';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    alert('バックアップファイルを作成しました。保存した取引記録：'+eventCount+'件。保存先を確認してください。');
+  }catch(e){alert('バックアップを作成できませんでした。データは変更していません。');}
 }
+
+
 async function importBackup(input){
   try{
     if(!syncUser || !KEY){
@@ -905,7 +1043,6 @@ async function importBackup(input){
     const file=input.files && input.files[0];
     if(!file)return;
 
-    if(file.size>2*1024*1024) throw new Error('バックアップファイルが大きすぎます（上限2MB）。');
     const text=await file.text();
     const backup=JSON.parse(text);
 
@@ -919,7 +1056,87 @@ async function importBackup(input){
       throw new Error('バックアップ形式が正しくありません。');
     }
 
-    const imported=validateAndSanitizeBackupData(backup.data);
+    const imported=normalizeFamilyState(
+      JSON.parse(JSON.stringify(backup.data))
+    );
+
+    const allowedCurrencies=['JPY','USD','CAD','GBP','EUR'];
+
+    if(!allowedCurrencies.includes(imported.currency)){
+      throw new Error('通貨の設定が正しくありません。');
+    }
+
+    if(
+      !Number.isInteger(Number(imported.startDay)) ||
+      !(Number(imported.startDay)>=1 && Number(imported.startDay)<=31) &&
+      Number(imported.startDay)!==99
+    ){
+      throw new Error('以前の起点日の設定が正しくありません。');
+    }
+    if(imported.paydayDay!==undefined&&(!Number.isInteger(Number(imported.paydayDay))||Number(imported.paydayDay)<1||Number(imported.paydayDay)>31)){
+      throw new Error('基本給料日の設定が正しくありません。');
+    }
+
+    if(!imported.ledgers || typeof imported.ledgers!=='object'){
+      throw new Error('家計簿データが見つかりません。');
+    }
+
+    const validDateKey = key => {
+      if(typeof key!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+      const [y,m,d]=key.split('-').map(Number);
+      const date=new Date(y,m-1,d);
+      return date.getFullYear()===y && date.getMonth()===m-1 && date.getDate()===d;
+    };
+    for(const ledger of Object.values(imported.ledgers)){
+      if(
+        !ledger ||
+        typeof ledger!=='object' ||
+        !Array.isArray(ledger.events) ||
+        !ledger.cycles ||
+        typeof ledger.cycles!=='object'
+      ){
+        throw new Error('家計簿データの形式が正しくありません。');
+      }
+      // 古いテスト中に混入した不正な日付キーは、金額0の空周期に限って除外する。
+      for(const [key,cycle] of Object.entries(ledger.cycles)){
+        if(!validDateKey(key)){
+          if(Number(cycle?.income||0)!==0) throw new Error('不正な日付の給与記録があります。元のバックアップを保護するため読み込みを中止しました。');
+          delete ledger.cycles[key];
+        }
+      }
+      // 取引IDの重複を解消し、各取引を個別に識別できるようにする。
+      const usedIds=new Set();
+      ledger.events.forEach((event,index)=>{
+        if(!event || typeof event!=='object' || !validDateKey(String(event.cycle||'')) || !Number.isFinite(Number(event.amount)) || Number(event.amount)<0 || !['salary','expense','income','loan','repayment'].includes(event.type)){
+          throw new Error('取引記録に不正な内容があります。元のバックアップを保護するため読み込みを中止しました。');
+        }
+        const id=String(event.id??'');
+        if(!id || usedIds.has(id)) event.id='restored-'+index+'-'+String(event.date||'').replace(/[^0-9]/g,'');
+        usedIds.add(String(event.id));
+      });
+      if(Array.isArray(ledger.balanceBaselines)){
+        for(const baseline of ledger.balanceBaselines){
+          if(!baseline || !validDateKey(baseline.cycleKey) || !Number.isFinite(Number(baseline.amount)))
+            throw new Error('開始残高の記録に不正な内容があります。元のバックアップを保護するため読み込みを中止しました。');
+        }
+      }
+      // 取引・開始残高のどちらからも参照されない、金額0の空周期は
+      // テスト中に混入した孤立データとして読み込み時に除外する。
+      const referencedCycles=new Set([
+        ...ledger.events.map(event=>String(event.cycle)),
+        ...(Array.isArray(ledger.balanceBaselines)
+          ? ledger.balanceBaselines.map(item=>String(item.cycleKey))
+          : [])
+      ]);
+      for(const [key,cycle] of Object.entries(ledger.cycles)){
+        if(!referencedCycles.has(key)){
+          if(Number(cycle?.income||0)!==0){
+            throw new Error('取引から参照されていない給与記録があります。元のバックアップを保護するため読み込みを中止しました。');
+          }
+          delete ledger.cycles[key];
+        }
+      }
+    }
 
     if(!hasMeaningfulLocalData(imported)){
       throw new Error('収入・支出の記録が含まれていません。');
@@ -952,12 +1169,11 @@ async function importBackup(input){
     initApp();
 
     cloudStatus(
-      'バックアップをこの端末に読み込みました。クラウドにはまだ保存していません。内容を確認してください。'
+      'バックアップをこの端末に読み込みました。内容を確認してください。'
     );
 
     alert(
-      'バックアップを読み込みました。\n' +
-      'クラウドにはまだ保存していません。'
+      'バックアップをこの端末に読み込みました。'
     );
 
   }catch(e){
@@ -968,32 +1184,28 @@ async function importBackup(input){
   }
 }
 function initApp(){
-  const sel=document.getElementById('startDay');
+ const sel=document.getElementById('paydayDay');
+ if(!sel.options.length){
+   for(let i=1;i<=31;i++)sel.innerHTML+=`<option value="${i}">${i}日</option>`;
+ }
+ if(!state.startDay)state.startDay=new Date().getDate();
+ let migrated=false;
+ if(!Number.isInteger(Number(state.paydayDay))||Number(state.paydayDay)<1||Number(state.paydayDay)>31){
+   state.paydayDay=state.startDay===99?31:Number(state.startDay)||new Date().getDate();
+   migrated=true;
+ }
+ // Existing accounts stay on their legacy cycle until the user confirms
+ // an actual opening balance in savePayday().
 
-  if(!sel.options.length){
-    for(let i=1;i<=31;i++){
-      sel.innerHTML+=`<option value="${i}">${i}日</option>`;
-    }
-    sel.innerHTML+='<option value="99">月末</option>';
-  }
-
-  if(!state.startDay){
-    const d=new Date().getDate();
-    sel.value=d;
-    state.startDay=d;
-  }else{
-    sel.value=state.startDay===99?99:state.startDay;
-  }
-
-  setSize(state.size);
-  render();
+ if(migrated&&KEY)localStorage.setItem(KEY,JSON.stringify(state));
+ setSize(state.size);
+ render();
 }
  (async()=>{
   const {data,error}=await supabaseClient.auth.getSession();
 
   if(error){
-    syncStatus('ログイン状態を確認できませんでした。ログインしてください。');
-    return;
+    syncStatus('ログイン状態を確認できませんでした。ログインしてください。');    return;
   }
 
   if(data.session && data.session.user){
