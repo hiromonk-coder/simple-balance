@@ -3,30 +3,37 @@
 ## Approved behavior
 - Each ordinary member sees and manages only their own ledger.
 - The designated administrator account can inspect all four family members and correct transactions.
-- Corrections cover date, amount, and transaction type.
+- Corrections cover date, amount, and transaction type. The cycle is recalculated using the target member's own payday settings in the UI.
 - Deletion is a separate administrator-only action with a confirmation step.
 - Every administrator change is auditable. Ordinary members never see another member's history.
 
 ## Existing baseline
-- V5 is served from the security branch's test-site/index.html.
-- family_user_data remains one row per auth user with a revision counter.
-- save_family_user_data writes only auth.uid()'s own row.
+- V5 is served from the security branch's `test-site/index.html`.
+- `family_user_data` remains one row per auth user with a revision counter.
 - Existing self-only RLS policies are retained; proposed policies add a narrowly scoped administrator path.
-- Events are stored in payload.ledgers[currency].events with id, date, cycle, type, and amount.
-- The family list is limited to the four current accounts. The historical hinabon11 test account is excluded.
+- Events are stored in `payload.ledgers[currency].events` with id, date, cycle, type, and amount.
+- The family list is limited to the four current accounts. The historical `hinabon11` test account is excluded.
 
 ## Database draft
-See supabase/admin-family-controls.sql. It is a reviewable SQL draft, not a migration and has not been applied.
+See `supabase/admin-family-controls.sql`. It is a reviewable SQL draft, not a migration and has not been applied.
 - Private, database-checked administrator role lookup.
 - Admin-only family member listing and cross-member SELECT/UPDATE policies.
 - Revision-checked administrator save RPC.
 - Audit trigger records actor, target, action, transaction ID, revisions, and before/after payloads.
-- Transaction deletion removes exactly one event from a member payload; it does not delete the member data row.
-- RPC validates that the target event exists exactly once before the change, and remains exactly once for edits or is absent after deletion.
+- The RPC requires exactly one target event before an edit/delete and validates the post-action count.
+- Additional guard compares the payload with the target event removed, preventing an admin correction from silently changing other transactions, balances, or settings.
+- For edits, only date, cycle, type, and amount can change; the event ID and other metadata remain unchanged.
+
+## Free verification path
+- No Supabase paid development branch is required or requested.
+- A GitHub Actions workflow starts a disposable PostgreSQL 16 service and applies only synthetic test fixtures plus the SQL draft.
+- The tests cover ordinary-member isolation, admin access to exactly four synthetic members, one edit, one deletion, audit records, revision increments, and rejection of unrelated event changes.
+- This workflow does not connect to Supabase, does not use production credentials, and does not read or write any family data.
+- GitHub Actions usage is subject to the repository/account's included quota; this workflow is short and uses no paid Supabase resources. If GitHub reports a quota restriction, do not enable paid usage—use a local PostgreSQL/Supabase CLI environment instead.
 
 ## Frontend implementation required
 1. Add an administrator-only family overview using the membership list and RLS-filtered family_user_data.
-2. Show each member's daily/monthly history and balances.
+2. Show each member's daily/monthly history and balances without changing the administrator's own in-memory state.
 3. Add a correction dialog for date, amount, and type. Recalculate cycle using that member's payday settings; never adjust cycle totals manually.
 4. Add a separate delete action with a full transaction preview and explicit confirmation.
 5. Call the admin RPC with the target's current revision. On conflict, reload and require a fresh review instead of overwriting.
@@ -34,8 +41,7 @@ See supabase/admin-family-controls.sql. It is a reviewable SQL draft, not a migr
 
 ## Safety and rollout gates
 - No live database schema, row, policy, auth, or public deployment has been changed by this draft.
-- Test on an isolated Supabase development branch first. Branch creation can incur hourly charges; obtain the organization-specific cost and approval before creating it.
+- The GitHub feature branch and draft PR are not a public deployment.
 - Seed exactly four membership records through a controlled owner-only operation. Do not place personal emails or auth UUIDs in this public repository.
-- Verify ordinary users cannot select/update another member, call the admin RPC, or read audit rows.
-- Verify the administrator can read all four members, correct one event, delete one event, and inspect the audit entry.
-- Preserve each member's separate cloud row and backup.
+- Before any production rollout, verify ordinary users cannot select/update another member, call the admin RPC, or read audit rows; verify the administrator can read all four members, correct one event, delete one event, and inspect the audit entry.
+- Preserve each member's separate cloud row and backup. Never merge member data into a shared row.
