@@ -69,7 +69,7 @@ end $$;
 
 select * from public.admin_save_family_user_data(
   '00000000-0000-0000-0000-000000000002',
-  '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',
+  '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"repayment","amount":15},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',
   1,'edit_transaction','e1'
 );
 select * from public.admin_save_family_user_data(
@@ -80,12 +80,33 @@ select * from public.admin_save_family_user_data(
 do $admin_guard$
 declare v_ok boolean;
 begin
-  if (select count(*) from public.family_admin_audit) <> 2 then
-    raise exception 'FAIL: expected two audit records';
+  -- Verify salary and loan are also valid transaction types.
+  perform * from public.admin_save_family_user_data(
+    '00000000-0000-0000-0000-000000000002',
+    '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"salary","amount":15},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',
+    2,'edit_transaction','e1'
+  );
+  perform * from public.admin_save_family_user_data(
+    '00000000-0000-0000-0000-000000000002',
+    '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"loan","amount":15},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',
+    3,'edit_transaction','e1'
+  );
+  if (select count(*) from public.family_admin_audit) <> 3 then
+    raise exception 'FAIL: expected three edit audit records';
   end if;
-  if (select revision from public.family_user_data where user_id='00000000-0000-0000-0000-000000000002') <> 3 then
+  if (select revision from public.family_user_data where user_id='00000000-0000-0000-0000-000000000002') <> 4 then
     raise exception 'FAIL: revision counter did not advance';
   end if;
+  begin
+    perform * from public.admin_save_family_user_data(
+      '00000000-0000-0000-0000-000000000002',
+      '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"bonus","amount":15},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',
+      4,'edit_transaction','e1'
+    );
+    raise exception 'FAIL: unsupported transaction type was accepted';
+  exception when others then
+    if sqlerrm <> 'Unsupported transaction type' then raise; end if;
+  end;
   select ok into v_ok from public.admin_save_family_user_data(
     '00000000-0000-0000-0000-000000000002',
     '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15}]}}}',
@@ -120,7 +141,7 @@ begin
   perform set_config('app.family_admin_event_id','b1',true);
   update public.family_user_data set payload = payload
   where user_id='00000000-0000-0000-0000-000000000001';
-  if (select count(*) from public.family_admin_audit) <> 2 then
+  if (select count(*) from public.family_admin_audit) <> 4 then
     raise exception 'FAIL: forged custom GUC created a fake audit record';
   end if;
   update public.family_user_data set payload = payload
