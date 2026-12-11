@@ -30,7 +30,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           draft=Path("supabase/admin-family-controls.sql").read_text(encoding="utf-8")
-          migration=Path("supabase/migrations/20261211131000_family_admin_controls.sql").read_text(encoding="utf-8")
+          migration=Path("supabase/migrations/20261211133134_family_admin_controls.sql").read_text(encoding="utf-8")
           draft=draft.replace(
               "-- Family administrator controls (reviewable draft; NOT applied to Supabase)",
               "-- Migration: family administrator controls.\n-- Apply only after explicit production rollout approval and a fresh backup.\n-- This migration creates no membership rows; use the separately reviewed seed template."
@@ -40,7 +40,7 @@ jobs:
           print("PASS: migration and reviewed SQL draft are identical")
           PY
       - name: Apply administrator SQL draft to disposable database
-        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211131000_family_admin_controls.sql
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211133134_family_admin_controls.sql
       - name: Seed four synthetic family members using the guarded template
         run: |
           sed \
@@ -51,7 +51,7 @@ jobs:
             supabase/seed-family-members.template.sql > /tmp/seed-family.sql
           psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f /tmp/seed-family.sql
       - name: Apply optimized family data policies
-        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211140000_optimize_family_data_policies.sql
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211133418_optimize_family_data_policies.sql
       - name: Verify seed template refuses to overwrite existing memberships
         run: |
           if psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f /tmp/seed-family.sql >/tmp/seed-repeat.log 2>&1; then
