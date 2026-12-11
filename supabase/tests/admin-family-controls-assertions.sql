@@ -47,7 +47,7 @@ reset role;
 -- Administrator sees all four rows, edits one transaction, then deletes another.
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
-do $
+do $$
 declare n integer;
 begin
   select count(*) into n from public.family_user_data;
@@ -65,7 +65,7 @@ begin
   exception when insufficient_privilege then
     null;
   end;
-end $;
+end $$;
 
 select * from public.admin_save_family_user_data(
   '00000000-0000-0000-0000-000000000002',
