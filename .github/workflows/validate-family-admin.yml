@@ -75,5 +75,7 @@ jobs:
               raise SystemExit("Missing admin UI IDs: "+", ".join(sorted(missing)))
           print("PASS: HTML IDs are unique and administrator screen hooks exist")
           PY
+      - name: Verify administrator correction and deletion confirmation contract
+        run: python3 supabase/tests/validate-admin-ui-contract.py
       - name: Test administrator cycle date calculation
         run: node --test supabase/tests/admin-cycle-key.test.mjs
