@@ -33,18 +33,22 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000005'
 select public.family_invite_redeem(repeat('a',64));
 do $verified$
 begin
+  if not public.family_my_membership_active() then
+    raise exception 'FAIL: new member membership check failed';
+  end if;
+end
+$verified$;
+reset role;
+do $membership_assert$
+begin
   if not exists(select 1 from public.family_members
     where user_id='00000000-0000-0000-0000-000000000005'
       and member_role='member' and is_active) then
     raise exception 'FAIL: invitation did not create an ordinary family membership';
   end if;
-  if not public.family_my_membership_active() then
-    raise exception 'FAIL: new member membership check failed';
-  end if;
   if (select count(*) from public.family_members) <> 5 then
     raise exception 'FAIL: unexpected family membership count';
   end if;
 end
-$verified$;
-reset role;
+$membership_assert$;
 select 'PASS: invitation registration and verified-email gate' as result;
