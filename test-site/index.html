@@ -723,6 +723,18 @@ async function initFamilyAdminPanel(){
           const debtLabel=document.createElement('div');debtLabel.className='small muted';debtLabel.textContent='借入残高';
           const debtAmount=document.createElement('b');debtAmount.textContent=currency+' '+debtBalance.toLocaleString('ja-JP');
           debtLine.append(debtLabel,debtAmount);card.appendChild(debtLine);
+          // Legacy salary values are stored on cycle.income rather than as event rows.
+          // Show them in the admin history without mutating payload or inventing editable event IDs.
+          Object.entries(ledger.cycles||{}).filter(([,cycle])=>Number(cycle?.income||0)>0)
+            .sort(([a],[b])=>b.localeCompare(a)).forEach(([cycleKey,cycle])=>{
+              const salaryLine=document.createElement('div');salaryLine.className='item';
+              const salaryTop=document.createElement('div');salaryTop.className='row';
+              const salaryType=document.createElement('span');salaryType.textContent='給与（周期登録）';
+              const salaryAmount=document.createElement('b');salaryAmount.textContent='+ '+currency+' '+Number(cycle.income).toLocaleString('ja-JP');
+              salaryTop.append(salaryType,salaryAmount);
+              const salaryDetail=document.createElement('div');salaryDetail.className='small muted';salaryDetail.textContent='周期：'+cycleKey+' · 旧形式の給与記録（表示のみ）';
+              salaryLine.append(salaryTop,salaryDetail);card.appendChild(salaryLine);
+            });
           const events=[...(ledger.events||[])].sort((a,b)=>new Date(b.date)-new Date(a.date));
           if(!events.length){const p=document.createElement('p');p.className='small muted';p.textContent='取引履歴なし';card.appendChild(p);}
           events.forEach(event=>{
