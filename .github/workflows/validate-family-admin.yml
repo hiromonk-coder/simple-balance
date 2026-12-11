@@ -48,5 +48,30 @@ jobs:
           grep -q "initFamilyAdminPanel" simple-balance-family-test.html
           grep -q "family_admin_audit" simple-balance-family-test.html
           grep -q "adminMenuButton" simple-balance-family-test.html
+      - name: Check HTML IDs are unique and administrator screen hooks exist
+        run: |
+          python3 - <<'PY'
+          from collections import Counter
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Ids(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids=[]
+              def handle_starttag(self, tag, attrs):
+                  value=dict(attrs).get("id")
+                  if value:
+                      self.ids.append(value)
+          parser=Ids()
+          parser.feed(Path("simple-balance-family-test.html").read_text(encoding="utf-8"))
+          duplicates=[key for key,count in Counter(parser.ids).items() if count>1]
+          if duplicates:
+              raise SystemExit("Duplicate HTML IDs: "+", ".join(duplicates))
+          required={"admin","adminStatus","adminMenuButton","adminFamilyList","adminAuditList"}
+          missing=required-set(parser.ids)
+          if missing:
+              raise SystemExit("Missing admin UI IDs: "+", ".join(sorted(missing)))
+          print("PASS: HTML IDs are unique and administrator screen hooks exist")
+          PY
       - name: Test administrator cycle date calculation
         run: node --test supabase/tests/admin-cycle-key.test.mjs
