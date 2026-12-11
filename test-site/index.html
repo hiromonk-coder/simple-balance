@@ -365,8 +365,9 @@ async function finishPasswordRecovery(){
 function familyInviteFromUrl(){
   const value=new URLSearchParams(location.search).get('invite');
   const field=document.getElementById('familyInviteCode');
+  const stored=localStorage.getItem('simpleBalanceFamilyInvite')||'';
   if(value && field)field.value=value;
-  return value || (field?field.value.trim():'');
+  return value || (field?field.value.trim():'') || stored;
 }
 async function familyCheckOrRedeemInvite(user){
   const token=familyInviteFromUrl();
@@ -379,6 +380,7 @@ async function familyCheckOrRedeemInvite(user){
       history.replaceState(null,'',url.pathname+url.search+url.hash);
     }
     const field=document.getElementById('familyInviteCode');if(field)field.value='';
+    localStorage.removeItem('simpleBalanceFamilyInvite');
     return true;
   }
   const {data,error}=await supabaseClient.rpc('family_my_membership_active');
@@ -459,9 +461,10 @@ async function familySignUp(){
   const invite=familyInviteFromUrl();
   if(!invite){alert('新規登録には管理者から受け取った招待リンクまたは招待コードが必要です。');return;}
   syncStatus('登録中…');
-  const redirectBase=location.origin+location.pathname+'?invite='+encodeURIComponent(invite);
+  localStorage.setItem('simpleBalanceFamilyInvite',invite);
+  const redirectBase=location.origin+location.pathname;
   const {data,error}=await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:redirectBase}});
-  if(error){syncStatus('登録できませんでした。');alert('新規登録に失敗しました。');return;}
+  if(error){localStorage.removeItem('simpleBalanceFamilyInvite');syncStatus('登録できませんでした。');alert('新規登録に失敗しました。');return;}
   if(data.session){await familyLoadUser(data.user);if(appInitialized)syncStatus('登録してログインしました。');}
   else{syncStatus('確認メールを送りました。メール内のリンクを開いてからログインしてください。');alert('確認メールを送信しました。メールを確認してください。');}
 }
