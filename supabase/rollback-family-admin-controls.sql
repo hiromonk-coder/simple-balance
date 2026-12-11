@@ -6,6 +6,10 @@ begin;
 
 drop policy if exists family_members_admin_read on public.family_members;
 drop policy if exists family_user_data_admin_read on public.family_user_data;
+drop policy if exists family_user_data_select_scoped on public.family_user_data;
+create policy family_user_data_select_own
+on public.family_user_data for select to authenticated
+using ((select auth.uid()) = user_id);
 drop policy if exists family_admin_audit_admin_read on public.family_admin_audit;
 
 revoke execute on function public.admin_save_family_user_data(uuid, jsonb, bigint, text, text)
