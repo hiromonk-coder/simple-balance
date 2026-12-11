@@ -456,8 +456,11 @@ async function familySignUp(){
   const password=document.getElementById('syncPassword').value;
   if(!email||!password){alert('メールアドレスとパスワードを入力してください。');return;}
   if(password.length<8){alert('パスワードは8文字以上にしてください。');return;}
+  const invite=familyInviteFromUrl();
+  if(!invite){alert('新規登録には管理者から受け取った招待リンクまたは招待コードが必要です。');return;}
   syncStatus('登録中…');
-  const {data,error}=await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:location.href.split('#')[0]}});
+  const redirectBase=location.origin+location.pathname+'?invite='+encodeURIComponent(invite);
+  const {data,error}=await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:redirectBase}});
   if(error){syncStatus('登録できませんでした。');alert('新規登録に失敗しました。');return;}
   if(data.session){await familyLoadUser(data.user);if(appInitialized)syncStatus('登録してログインしました。');}
   else{syncStatus('確認メールを送りました。メール内のリンクを開いてからログインしてください。');alert('確認メールを送信しました。メールを確認してください。');}
