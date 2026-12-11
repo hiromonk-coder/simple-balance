@@ -58,8 +58,8 @@ declare v_user uuid; v_email text; v_hash text; v_inv public.family_invites%rowt
 begin
   v_user := (select auth.uid());
   if v_user is null then raise exception 'Authentication required'; end if;
-  select lower(u.email), u.email_confirmed_at
-    into v_email, v_hash
+  select lower(u.email)
+    into v_email
     from auth.users u where u.id = v_user;
   if v_email is null then raise exception 'Authenticated email is required'; end if;
   if not exists(select 1 from auth.users u where u.id=v_user and u.email_confirmed_at is not null) then
