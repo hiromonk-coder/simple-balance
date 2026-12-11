@@ -40,12 +40,25 @@ reset role;
 -- Administrator sees all four rows, edits one transaction, then deletes another.
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
-do $$
+do $
 declare n integer;
 begin
   select count(*) into n from public.family_user_data;
   if n <> 4 then raise exception 'FAIL: administrator cannot see all four members'; end if;
-end $$;
+  if (select count(*) from public.family_members) <> 4 then
+    raise exception 'FAIL: expected exactly four seeded family memberships';
+  end if;
+  if (select count(*) from public.family_members where member_role='admin') <> 1 then
+    raise exception 'FAIL: expected exactly one seeded administrator';
+  end if;
+  begin
+    update public.family_members set member_role='admin'
+    where user_id='00000000-0000-0000-0000-000000000002';
+    if found then raise exception 'FAIL: member role self-promotion succeeded'; end if;
+  exception when insufficient_privilege then
+    null;
+  end;
+end $;
 
 select * from public.admin_save_family_user_data(
   '00000000-0000-0000-0000-000000000002',
