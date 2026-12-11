@@ -36,5 +36,13 @@ jobs:
             -e 's/<MEMBER_3_EMAIL>/member3@example.test/g' \
             supabase/seed-family-members.template.sql > /tmp/seed-family.sql
           psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f /tmp/seed-family.sql
+      - name: Verify seed template refuses to overwrite existing memberships
+        run: |
+          if psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f /tmp/seed-family.sql >/tmp/seed-repeat.log 2>&1; then
+            echo "FAIL: repeated seed unexpectedly succeeded"
+            exit 1
+          fi
+          grep -q "family_members is not empty" /tmp/seed-repeat.log
+          echo "PASS: repeated seed safely refused"
       - name: Verify member isolation, admin edits, deletion, and audit
         run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/admin-family-controls-assertions.sql
