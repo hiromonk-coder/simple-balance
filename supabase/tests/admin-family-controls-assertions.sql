@@ -119,7 +119,7 @@ begin
     perform * from public.admin_save_family_user_data(
       '00000000-0000-0000-0000-000000000002',
       '{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10T03:00:00.000Z","cycle":"2026-12-02","type":"expense","amount":15}]}}}',
-      3,'edit_transaction','e1'
+      5,'edit_transaction','e1'
     );
     raise exception 'FAIL: incorrect cycle was accepted';
   exception when others then
@@ -129,7 +129,7 @@ begin
     perform * from public.admin_save_family_user_data(
       '00000000-0000-0000-0000-000000000002',
       '{"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10T03:00:00.000Z","cycle":"2026-12-01","type":"expense","amount":15}]}}}',
-      3,'edit_transaction','e1'
+      5,'edit_transaction','e1'
     );
     raise exception 'FAIL: date edit without start day was accepted';
   exception when others then
