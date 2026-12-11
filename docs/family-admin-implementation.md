@@ -33,6 +33,7 @@ See `supabase/admin-family-controls.sql`. It is a reviewable SQL draft, not a mi
 - The UI syntax/guardrail workflow also runs dedicated tests for payday boundaries, month-end handling, leap years, invalid dates, and missing start-day settings.
 - Added a standard timestamped migration file, and CI applies that exact migration to disposable PostgreSQL.
 - Added an emergency rollback script that disables admin visibility and RPC execution while preserving membership, audit, and all user-data rows; CI verifies the rollback.
+- Added a read-only production preflight SQL script to check the four account matches, cloud-row presence, existing tables, and current RLS policies before rollout.
 - Added a separate owner-only four-account seed template with placeholder identities. It refuses to run if the membership table is non-empty or all four accounts are not matched.
 - This workflow does not connect to Supabase, does not use production credentials, and does not read or write any family data.
 - GitHub Actions usage is subject to the repository/account's included quota; this workflow is short and uses no paid Supabase resources. If GitHub reports a quota restriction, do not enable paid usage—use a local PostgreSQL/Supabase CLI environment instead.
