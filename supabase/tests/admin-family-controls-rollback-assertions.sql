@@ -28,7 +28,7 @@ begin
   if (select count(*) from public.family_members) <> 4 then
     raise exception 'FAIL: rollback removed membership assignments';
   end if;
-  if (select count(*) from public.family_admin_audit) <> 2 then
+  if (select count(*) from public.family_admin_audit) <> 4 then
     raise exception 'FAIL: rollback removed audit evidence';
   end if;
 end $$;
