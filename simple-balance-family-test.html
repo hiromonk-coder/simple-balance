@@ -805,7 +805,17 @@ async function initFamilyAdminPanel(){
         const payload=normalizeFamilyState(row.payload);
         Object.entries(payload.ledgers||{}).forEach(([currency,ledger])=>{
           const title=document.createElement('b');title.textContent=currency;card.appendChild(title);
-          const events=[...(ledger.events||[])].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,10);
+          const cycleKeys=[...new Set([...Object.keys(ledger.cycles||{}),...(ledger.events||[]).map(e=>String(e.cycle||''))].filter(Boolean))].sort().reverse();
+          if(cycleKeys.length){
+            const latestCycle=cycleKeys[0];
+            const cycleBase=Number((ledger.cycles||{})[latestCycle]?.income||0);
+            const cycleNet=(ledger.events||[]).filter(e=>String(e.cycle)===latestCycle).reduce((sum,e)=>sum+(e.type==='income'?1:-1)*Number(e.amount||0),0);
+            const balanceLine=document.createElement('div');balanceLine.className='item';
+            const balanceLabel=document.createElement('div');balanceLabel.className='small muted';balanceLabel.textContent='最新登録周期（'+latestCycle+'）の残高';
+            const balanceAmount=document.createElement('b');balanceAmount.textContent=currency+' '+(cycleBase+cycleNet).toLocaleString('ja-JP');
+            balanceLine.append(balanceLabel,balanceAmount);card.appendChild(balanceLine);
+          }
+          const events=[...(ledger.events||[])].sort((a,b)=>new Date(b.date)-new Date(a.date));
           if(!events.length){const p=document.createElement('p');p.className='small muted';p.textContent='取引履歴なし';card.appendChild(p);}
           events.forEach(event=>{
             const line=document.createElement('div');line.className='item';
