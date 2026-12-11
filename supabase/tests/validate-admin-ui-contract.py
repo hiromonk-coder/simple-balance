@@ -55,6 +55,10 @@ for name, body in (("edit", edit), ("delete", delete)):
         raise SystemExit(f"FAIL: {name} does not use the guarded administrator RPC")
     if "adminEventLabel(" not in body:
         raise SystemExit(f"FAIL: {name} confirmation does not use the shared type label")
+    if "member.display_name||member.email" not in body:
+        raise SystemExit(f"FAIL: {name} confirmation does not identify the target member")
+    if "currency" not in body:
+        raise SystemExit(f"FAIL: {name} confirmation does not identify the currency")
 
 if not re.search(r"if\s*\(!confirm\(", edit):
     raise SystemExit("FAIL: edit is missing explicit confirmation")
