@@ -1,0 +1,93 @@
+-- Synthetic test identities: admin + three ordinary members.
+insert into auth.users(id,email) values
+('00000000-0000-0000-0000-000000000001','admin@example.test'),
+('00000000-0000-0000-0000-000000000002','member1@example.test'),
+('00000000-0000-0000-0000-000000000003','member2@example.test'),
+('00000000-0000-0000-0000-000000000004','member3@example.test');
+
+insert into public.family_members(user_id,email,display_name,member_role) values
+('00000000-0000-0000-0000-000000000001','admin@example.test','Admin','admin'),
+('00000000-0000-0000-0000-000000000002','member1@example.test','Member 1','member'),
+('00000000-0000-0000-0000-000000000003','member2@example.test','Member 2','member'),
+('00000000-0000-0000-0000-000000000004','member3@example.test','Member 3','member');
+
+insert into public.family_user_data(user_id,payload,revision) values
+('00000000-0000-0000-0000-000000000001','{"ledgers":{"JPY":{"events":[{"id":"a1","date":"2026-12-01","cycle":"2026-12-01","type":"expense","amount":1}]}}}',1),
+('00000000-0000-0000-0000-000000000002','{"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-02","cycle":"2026-12-01","type":"expense","amount":10},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',1),
+('00000000-0000-0000-0000-000000000003','{"ledgers":{"JPY":{"events":[{"id":"b1","date":"2026-12-04","cycle":"2026-12-01","type":"expense","amount":3}]}}}',1),
+('00000000-0000-0000-0000-000000000004','{"ledgers":{"JPY":{"events":[{"id":"c1","date":"2026-12-05","cycle":"2026-12-01","type":"expense","amount":4}]}}}',1);
+
+-- Ordinary member sees exactly one row and cannot see the audit log.
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+do $$
+begin
+  if (select count(*) from public.family_user_data) <> 1 then
+    raise exception 'FAIL: ordinary member can see other family rows';
+  end if;
+  if (select count(*) from public.family_admin_audit) <> 0 then
+    raise exception 'FAIL: ordinary member can see administrator audit';
+  end if;
+  begin
+    perform * from public.admin_save_family_user_data(
+      '00000000-0000-0000-0000-000000000003',
+      '{"ledgers":{"JPY":{"events":[{"id":"b1","date":"2026-12-04","cycle":"2026-12-01","type":"expense","amount":3}]}}}',
+      1,'edit_transaction','b1'
+    );
+    raise exception 'FAIL: ordinary member invoked administrator RPC';
+  exception when others then
+    if sqlerrm = 'FAIL: ordinary member invoked administrator RPC' then raise; end if;
+  end;
+end $$;
+reset role;
+
+-- Administrator sees all four rows, edits one transaction, then deletes another.
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+do $$
+declare n integer;
+begin
+  select count(*) into n from public.family_user_data;
+  if n <> 4 then raise exception 'FAIL: administrator cannot see all four members'; end if;
+end $$;
+
+select * from public.admin_save_family_user_data(
+  '00000000-0000-0000-0000-000000000002',
+  '{"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',
+  1,'edit_transaction','e1'
+);
+select * from public.admin_save_family_user_data(
+  '00000000-0000-0000-0000-000000000002',
+  '{"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15}]}}}',
+  2,'delete_transaction','e2'
+);
+do $$
+begin
+  if (select count(*) from public.family_admin_audit) <> 2 then
+    raise exception 'FAIL: expected two audit records';
+  end if;
+  if (select revision from public.family_user_data where user_id='00000000-0000-0000-0000-000000000002') <> 3 then
+    raise exception 'FAIL: revision counter did not advance';
+  end if;
+end $$;
+reset role;
+
+-- A regular self-save / attempted broad rewrite is blocked by admin RPC guard.
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+do $$
+begin
+  begin
+    perform * from public.admin_save_family_user_data(
+      '00000000-0000-0000-0000-000000000003',
+      '{"ledgers":{"JPY":{"events":[{"id":"b1","date":"2026-12-04","cycle":"2026-12-01","type":"expense","amount":999}]}}}',
+      1,'edit_transaction','b1'
+    );
+    raise exception 'FAIL: admin RPC allowed unrelated event edit';
+  exception when others then
+    if sqlerrm = 'FAIL: admin RPC allowed unrelated event edit' then raise; end if;
+  end;
+end $$;
+reset role;
+
+select 'PASS: synthetic family-admin SQL checks completed' as result;
