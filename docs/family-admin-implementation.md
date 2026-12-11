@@ -35,6 +35,7 @@ See `supabase/admin-family-controls.sql`. It is a reviewable SQL draft, not a mi
 - Added an emergency rollback script that disables admin visibility and RPC execution while preserving membership, audit, and all user-data rows; CI verifies the rollback.
 - Added a read-only production preflight SQL script to check the four account matches, cloud-row presence, existing tables, and current RLS policies before rollout.
 - Added a follow-up policy migration that consolidates own-row and administrator SELECT access into one policy and applies Supabase's `(select auth.uid())` RLS optimization. The rollback script restores own-row-only SELECT access.
+- Added a third migration to permit all five existing app transaction types in administrator corrections; unknown types remain rejected.
 - Added a separate owner-only four-account seed template with placeholder identities. It refuses to run if the membership table is non-empty or all four accounts are not matched.
 - This workflow does not connect to Supabase, does not use production credentials, and does not read or write any family data.
 - GitHub Actions usage is subject to the repository/account's included quota; this workflow is short and uses no paid Supabase resources. If GitHub reports a quota restriction, do not enable paid usage—use a local PostgreSQL/Supabase CLI environment instead.
