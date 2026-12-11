@@ -25,11 +25,14 @@ begin
   if (select count(*) from public.family_user_data) <> 4 then
     raise exception 'FAIL: rollback changed member data rows';
   end if;
-  if (select count(*) from public.family_members) <> 4 then
+  if (select count(*) from public.family_members) <> 5 then
     raise exception 'FAIL: rollback removed membership assignments';
   end if;
   if (select count(*) from public.family_admin_audit) <> 4 then
     raise exception 'FAIL: rollback removed audit evidence';
+  end if;
+  if (select count(*) from public.family_invites) <> 1 then
+    raise exception 'FAIL: rollback removed invitation evidence';
   end if;
 end $$;
 

@@ -40,3 +40,15 @@
 - For a real deletion, identify the exact member and transaction first and separately confirm deletion after reviewing its preview.
 - Keep each member's separate cloud row and backup. Never merge family members' payloads into one shared row.
 - The historical `hinabon11@gmail.com` test account is not part of the current four-member family.
+
+
+## Self-service family invitations
+- Each family member creates their own account with their own email address and password. The administrator does not manually create member accounts.
+- An active administrator can issue a one-use invitation. The same high-entropy token is available as a shareable URL, a manual invitation code, and a QR code encoding the URL.
+- The application UI sets a seven-day expiry. The database RPC enforces an expiry between one hour and 30 days, one redemption, and administrator-only issuance/revocation.
+- The raw token is generated with the browser Web Crypto API. Only its SHA-256 hash is stored in the database. Redemption requires an authenticated account with a verified email address.
+- A redeemed invitation creates an ordinary active family membership. The joining user cannot assign themselves administrator privileges. Existing active memberships continue to sign in without a new invitation.
+- The administrator can review issued invitations and revoke unused invitations. Used, expired, and revoked invitations are shown as such.
+- The administrator copies the generated URL or code and sends it through their preferred email or messaging app. This release does not automatically send email. The QR code is displayed for scanning.
+- The application does not impose a fixed family-member count. Practical capacity depends on the Supabase project plan quotas and resources; this is not a guarantee of unlimited service.
+- Existing family memberships and all existing family ledger payloads remain untouched by this feature.
