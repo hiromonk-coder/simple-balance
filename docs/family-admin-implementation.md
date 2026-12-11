@@ -30,6 +30,7 @@ See `supabase/admin-family-controls.sql`. It is a reviewable SQL draft, not a mi
 - The tests cover ordinary-member isolation (including membership-list and audit visibility), rejection of cross-member updates and non-admin RPC calls, admin access to exactly four synthetic members, one edit, one deletion, audit records, revision increments, stale-revision rejection, direct-update rejection, and rejection of unrelated payload changes.
 - Latest disposable PostgreSQL 16 run passed after the SECURITY DEFINER-only write-path hardening; the final assertion output was `PASS: synthetic family-admin SQL checks completed`.
 - The UI syntax/guardrail workflow also runs dedicated tests for payday boundaries, month-end handling, leap years, invalid dates, and missing start-day settings.
+- Added a standard timestamped migration file, and CI now applies that exact migration to disposable PostgreSQL.
 - Added a separate owner-only four-account seed template with placeholder identities. It refuses to run if the membership table is non-empty or all four accounts are not matched.
 - This workflow does not connect to Supabase, does not use production credentials, and does not read or write any family data.
 - GitHub Actions usage is subject to the repository/account's included quota; this workflow is short and uses no paid Supabase resources. If GitHub reports a quota restriction, do not enable paid usage—use a local PostgreSQL/Supabase CLI environment instead.
