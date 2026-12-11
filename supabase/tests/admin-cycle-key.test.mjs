@@ -10,7 +10,10 @@ assert.ok(start>=0 && end>start,'adminCycleKeyForDate helper must exist');
 const source=html.slice(start,end)+'\nglobalThis.cycleKeyForTest=adminCycleKeyForDate; globalThis.ledgerNetForTest=adminLedgerCycleNet; globalThis.ledgerClosingForTest=adminLedgerClosingBalance; globalThis.eventLabelForTest=adminEventLabel;';
 const sandbox={Date,Number,Error};
 vm.runInNewContext(source,sandbox);
-const cycle=sandbox.cycleKeyForTest;\nconst ledgerNet=sandbox.ledgerNetForTest;\nconst ledgerClosing=sandbox.ledgerClosingForTest;\nconst eventLabel=sandbox.eventLabelForTest;
+const cycle=sandbox.cycleKeyForTest;
+const ledgerNet=sandbox.ledgerNetForTest;
+const ledgerClosing=sandbox.ledgerClosingForTest;
+const eventLabel=sandbox.eventLabelForTest;
 
 test('uses member payday: before payday belongs to previous cycle',()=>{
   assert.equal(cycle('2026-12-14','15'),'2026-11-15');
