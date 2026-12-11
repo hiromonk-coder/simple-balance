@@ -73,40 +73,8 @@ create policy family_admin_audit_admin_read
 on public.family_admin_audit for select to authenticated
 using ((select private.is_family_admin()));
 
-create or replace function private.audit_family_admin_change()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_action text;
-  v_event_id text;
-begin
-  if (select private.is_family_admin()) then
-    v_action := coalesce(nullif(current_setting('app.family_admin_action', true), ''), 'admin_update');
-    v_event_id := nullif(current_setting('app.family_admin_event_id', true), '');
-    if old.user_id <> (select auth.uid())
-       and v_action not in ('edit_transaction', 'delete_transaction') then
-      raise exception 'Changes to another member must use the guarded administrator RPC';
-    end if;
-    insert into public.family_admin_audit (
-      actor_user_id, target_user_id, action, event_id,
-      old_revision, new_revision, before_payload, after_payload
-    ) values (
-      (select auth.uid()), old.user_id, v_action, v_event_id,
-      old.revision, new.revision, old.payload, new.payload
-    );
-  end if;
-  return new;
-end;
-$$;
-revoke all on function private.audit_family_admin_change() from public, anon, authenticated;
-
-drop trigger if exists family_user_data_admin_audit on public.family_user_data;
-create trigger family_user_data_admin_audit
-after update on public.family_user_data
-for each row execute function private.audit_family_admin_change();
+-- Audit rows are inserted only inside the guarded SECURITY DEFINER RPC.
+-- Client-set custom GUC values are never treated as proof of an admin action.
 
 -- Remove the selected event from a payload so the RPC can prove that no
 -- unrelated account data or other transactions were changed.
@@ -158,6 +126,7 @@ declare
   v_new_event jsonb;
   v_old_ledger_key text;
   v_new_ledger_key text;
+  v_old_revision bigint;
 begin
   if (select auth.uid()) is null then raise exception 'Authentication required'; end if;
   if not (select private.is_family_admin()) then raise exception 'Administrator permission required'; end if;
@@ -172,6 +141,7 @@ begin
     into v_old_payload, v_revision, v_updated_at
   from public.family_user_data d where d.user_id = p_target_user_id for update;
   if not found then return query select false, null::bigint, null::timestamptz; return; end if;
+  v_old_revision := v_revision;
   if p_expected_revision is null or p_expected_revision <> v_revision then
     return query select false, v_revision, v_updated_at; return;
   end if;
@@ -232,7 +202,7 @@ begin
          is distinct from (v_new_event - 'date' - 'cycle' - 'type' - 'amount') then
       raise exception 'Only transaction date, cycle, type, and amount may be corrected';
     end if;
-    if v_new_event->>'type' not in ('income','expense') then
+    if v_new_event->>'type' is distinct from 'income' and v_new_event->>'type' is distinct from 'expense' then
       raise exception 'Unsupported transaction type';
     end if;
     if jsonb_typeof(v_new_event->'amount') is distinct from 'number'
@@ -247,13 +217,18 @@ begin
     perform (v_new_event->>'cycle')::date;
   end if;
 
-  perform set_config('app.family_admin_action', p_action, true);
-  perform set_config('app.family_admin_event_id', p_event_id, true);
   update public.family_user_data d
     set payload = p_payload, revision = d.revision + 1, updated_at = now()
   where d.user_id = p_target_user_id and d.revision = p_expected_revision
   returning d.revision, d.updated_at into v_revision, v_updated_at;
   if not found then return query select false, v_revision, v_updated_at; return; end if;
+  insert into public.family_admin_audit (
+    actor_user_id, target_user_id, action, event_id,
+    old_revision, new_revision, before_payload, after_payload
+  ) values (
+    (select auth.uid()), p_target_user_id, p_action, p_event_id,
+    v_old_revision, v_revision, v_old_payload, p_payload
+  );
   return query select true, v_revision, v_updated_at;
 end;
 $$;
