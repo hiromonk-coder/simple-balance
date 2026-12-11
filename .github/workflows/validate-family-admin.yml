@@ -1,0 +1,50 @@
+name: Validate family admin UI
+on:
+  push:
+    branches:
+      - feature/family-admin-controls
+  pull_request:
+    branches:
+      - security/harden-family-app-2026-12-05
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Extract and syntax-check inline application JavaScript
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.active = False
+                  self.parts = []
+                  self.current = []
+              def handle_starttag(self, tag, attrs):
+                  if tag == "script" and not dict(attrs).get("src"):
+                      self.active = True
+                      self.current = []
+              def handle_data(self, data):
+                  if self.active:
+                      self.current.append(data)
+              def handle_endtag(self, tag):
+                  if tag == "script" and self.active:
+                      self.parts.append("".join(self.current))
+                      self.active = False
+          parser = Scripts()
+          parser.feed(Path("simple-balance-family-test.html").read_text(encoding="utf-8"))
+          if not parser.parts:
+              raise SystemExit("No inline application script found")
+          Path("/tmp/family-app.js").write_text("\n".join(parser.parts), encoding="utf-8")
+          PY
+          node --check /tmp/family-app.js
+      - name: Verify admin UI guardrails are present
+        run: |
+          grep -q "initFamilyAdminPanel" simple-balance-family-test.html
+          grep -q "family_admin_audit" simple-balance-family-test.html
+          grep -q "adminMenuButton" simple-balance-family-test.html
