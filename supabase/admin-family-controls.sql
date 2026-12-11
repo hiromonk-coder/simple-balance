@@ -48,19 +48,9 @@ using (
               where fm.user_id = family_user_data.user_id and fm.is_active)
 );
 
+-- Deliberately do not add an administrator UPDATE policy. The guarded
+-- SECURITY DEFINER RPC below is the only path for cross-member updates.
 drop policy if exists family_user_data_admin_update on public.family_user_data;
-create policy family_user_data_admin_update
-on public.family_user_data for update to authenticated
-using (
-  (select private.is_family_admin())
-  and exists (select 1 from public.family_members fm
-              where fm.user_id = family_user_data.user_id and fm.is_active)
-)
-with check (
-  (select private.is_family_admin())
-  and exists (select 1 from public.family_members fm
-              where fm.user_id = family_user_data.user_id and fm.is_active)
-);
 
 create table if not exists public.family_admin_audit (
   id bigint generated always as identity primary key,
@@ -153,9 +143,9 @@ create or replace function public.admin_save_family_user_data(
 )
 returns table(ok boolean, revision bigint, updated_at timestamptz)
 language plpgsql
-security invoker
+security definer
 set search_path = ''
-as $$
+as $
 declare
   v_old_payload jsonb;
   v_revision bigint;
