@@ -1,0 +1,190 @@
+-- Family administrator controls (reviewable draft; NOT applied to Supabase)
+-- Keeps each member's payload in public.family_user_data. No shared family ledger.
+-- Apply only after staging verification and explicit production rollout approval.
+
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+
+create table if not exists public.family_members (
+  user_id uuid primary key references auth.users(id) on delete restrict,
+  email text not null unique,
+  display_name text not null,
+  member_role text not null check (member_role in ('admin', 'member')),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+alter table public.family_members enable row level security;
+revoke all on public.family_members from public, anon, authenticated;
+grant select on public.family_members to authenticated;
+
+create or replace function private.is_family_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.family_members fm
+    where fm.user_id = (select auth.uid())
+      and fm.member_role = 'admin' and fm.is_active
+  );
+$$;
+revoke all on function private.is_family_admin() from public, anon;
+grant execute on function private.is_family_admin() to authenticated;
+
+drop policy if exists family_members_admin_read on public.family_members;
+create policy family_members_admin_read
+on public.family_members for select to authenticated
+using ((select private.is_family_admin()));
+
+drop policy if exists family_user_data_admin_read on public.family_user_data;
+create policy family_user_data_admin_read
+on public.family_user_data for select to authenticated
+using (
+  (select private.is_family_admin())
+  and exists (select 1 from public.family_members fm
+              where fm.user_id = family_user_data.user_id and fm.is_active)
+);
+
+drop policy if exists family_user_data_admin_update on public.family_user_data;
+create policy family_user_data_admin_update
+on public.family_user_data for update to authenticated
+using (
+  (select private.is_family_admin())
+  and exists (select 1 from public.family_members fm
+              where fm.user_id = family_user_data.user_id and fm.is_active)
+)
+with check (
+  (select private.is_family_admin())
+  and exists (select 1 from public.family_members fm
+              where fm.user_id = family_user_data.user_id and fm.is_active)
+);
+
+create table if not exists public.family_admin_audit (
+  id bigint generated always as identity primary key,
+  actor_user_id uuid not null references auth.users(id),
+  target_user_id uuid not null references auth.users(id),
+  action text not null check (action in ('edit_transaction', 'delete_transaction', 'admin_update')),
+  event_id text,
+  old_revision bigint,
+  new_revision bigint,
+  before_payload jsonb not null,
+  after_payload jsonb not null,
+  created_at timestamptz not null default now()
+);
+alter table public.family_admin_audit enable row level security;
+revoke all on public.family_admin_audit from public, anon, authenticated;
+grant select on public.family_admin_audit to authenticated;
+
+drop policy if exists family_admin_audit_admin_read on public.family_admin_audit;
+create policy family_admin_audit_admin_read
+on public.family_admin_audit for select to authenticated
+using ((select private.is_family_admin()));
+
+create or replace function private.audit_family_admin_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_action text;
+  v_event_id text;
+begin
+  if (select private.is_family_admin()) then
+    v_action := coalesce(nullif(current_setting('app.family_admin_action', true), ''), 'admin_update');
+    v_event_id := nullif(current_setting('app.family_admin_event_id', true), '');
+    insert into public.family_admin_audit (
+      actor_user_id, target_user_id, action, event_id,
+      old_revision, new_revision, before_payload, after_payload
+    ) values (
+      (select auth.uid()), old.user_id, v_action, v_event_id,
+      old.revision, new.revision, old.payload, new.payload
+    );
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.audit_family_admin_change() from public, anon, authenticated;
+
+drop trigger if exists family_user_data_admin_audit on public.family_user_data;
+create trigger family_user_data_admin_audit
+after update on public.family_user_data
+for each row execute function private.audit_family_admin_change();
+
+create or replace function public.admin_save_family_user_data(
+  p_target_user_id uuid, p_payload jsonb, p_expected_revision bigint,
+  p_action text, p_event_id text
+)
+returns table(ok boolean, revision bigint, updated_at timestamptz)
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_old_payload jsonb;
+  v_revision bigint;
+  v_updated_at timestamptz;
+  v_old_count integer := 0;
+  v_new_count integer := 0;
+  v_count integer;
+  v_ledger jsonb;
+begin
+  if (select auth.uid()) is null then raise exception 'Authentication required'; end if;
+  if not (select private.is_family_admin()) then raise exception 'Administrator permission required'; end if;
+  if p_action not in ('edit_transaction', 'delete_transaction') then raise exception 'Unsupported administrator action'; end if;
+  if p_event_id is null or length(trim(p_event_id)) = 0 then raise exception 'Transaction ID is required'; end if;
+  if jsonb_typeof(p_payload) <> 'object' then raise exception 'Payload must be a JSON object'; end if;
+  if not exists (select 1 from public.family_members fm where fm.user_id = p_target_user_id and fm.is_active) then
+    raise exception 'Target is not an active family member';
+  end if;
+
+  select d.payload, d.revision, d.updated_at
+    into v_old_payload, v_revision, v_updated_at
+  from public.family_user_data d where d.user_id = p_target_user_id for update;
+  if not found then return query select false, null::bigint, null::timestamptz; return; end if;
+  if p_expected_revision is null or p_expected_revision <> v_revision then
+    return query select false, v_revision, v_updated_at; return;
+  end if;
+
+  for v_ledger in select value from jsonb_each(coalesce(v_old_payload->'ledgers', '{}'::jsonb)) loop
+    if jsonb_typeof(v_ledger->'events') = 'array' then
+      select count(*)::integer into v_count
+      from jsonb_array_elements(v_ledger->'events') e where e->>'id' = p_event_id;
+      v_old_count := v_old_count + coalesce(v_count, 0);
+    end if;
+  end loop;
+
+  for v_ledger in select value from jsonb_each(coalesce(p_payload->'ledgers', '{}'::jsonb)) loop
+    if jsonb_typeof(v_ledger->'events') = 'array' then
+      select count(*)::integer into v_count
+      from jsonb_array_elements(v_ledger->'events') e where e->>'id' = p_event_id;
+      v_new_count := v_new_count + coalesce(v_count, 0);
+    end if;
+  end loop;
+
+  if p_action = 'edit_transaction' and (v_old_count <> 1 or v_new_count <> 1) then
+    raise exception 'Edited transaction must exist exactly once before and after';
+  end if;
+  if p_action = 'delete_transaction' and (v_old_count <> 1 or v_new_count <> 0) then
+    raise exception 'Deleted transaction must exist exactly once before and be absent after';
+  end if;
+
+  perform set_config('app.family_admin_action', p_action, true);
+  perform set_config('app.family_admin_event_id', p_event_id, true);
+  update public.family_user_data d
+    set payload = p_payload, revision = d.revision + 1, updated_at = now()
+  where d.user_id = p_target_user_id and d.revision = p_expected_revision
+  returning d.revision, d.updated_at into v_revision, v_updated_at;
+  if not found then return query select false, v_revision, v_updated_at; return; end if;
+  return query select true, v_revision, v_updated_at;
+end;
+$$;
+revoke all on function public.admin_save_family_user_data(uuid, jsonb, bigint, text, text) from public, anon;
+grant execute on function public.admin_save_family_user_data(uuid, jsonb, bigint, text, text) to authenticated;
+
+-- Controlled owner-only seed step required; this draft intentionally grants nobody admin access.
+-- Add exactly the four family accounts; only the designated administrator gets member_role='admin'.
+-- Do not add the historical hinabon11 test account.
