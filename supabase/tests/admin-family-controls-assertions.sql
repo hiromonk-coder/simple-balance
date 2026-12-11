@@ -1,16 +1,4 @@
 -- Synthetic test identities: admin + three ordinary members.
-insert into auth.users(id,email) values
-('00000000-0000-0000-0000-000000000001','admin@example.test'),
-('00000000-0000-0000-0000-000000000002','member1@example.test'),
-('00000000-0000-0000-0000-000000000003','member2@example.test'),
-('00000000-0000-0000-0000-000000000004','member3@example.test');
-
-insert into public.family_members(user_id,email,display_name,member_role) values
-('00000000-0000-0000-0000-000000000001','admin@example.test','Admin','admin'),
-('00000000-0000-0000-0000-000000000002','member1@example.test','Member 1','member'),
-('00000000-0000-0000-0000-000000000003','member2@example.test','Member 2','member'),
-('00000000-0000-0000-0000-000000000004','member3@example.test','Member 3','member');
-
 insert into public.family_user_data(user_id,payload,revision) values
 ('00000000-0000-0000-0000-000000000001','{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"a1","date":"2026-12-01","cycle":"2026-12-01","type":"expense","amount":1}]}}}',1),
 ('00000000-0000-0000-0000-000000000002','{"startDay":1,"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-02","cycle":"2026-12-01","type":"expense","amount":10},{"id":"e2","date":"2026-12-03","cycle":"2026-12-01","type":"income","amount":20}]}}}',1),
