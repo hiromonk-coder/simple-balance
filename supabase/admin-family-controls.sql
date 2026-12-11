@@ -114,6 +114,34 @@ create trigger family_user_data_admin_audit
 after update on public.family_user_data
 for each row execute function private.audit_family_admin_change();
 
+-- Remove the selected event from a payload so the RPC can prove that no
+-- unrelated account data or other transactions were changed.
+create or replace function private.family_payload_without_event(p_payload jsonb, p_event_id text)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $
+  select jsonb_set(
+    coalesce(p_payload, '{}'::jsonb),
+    '{ledgers}',
+    coalesce((
+      select jsonb_object_agg(k,
+        case when jsonb_typeof(v->'events') = 'array' then
+          jsonb_set(v, '{events}', coalesce((
+            select jsonb_agg(e order by ord)
+            from jsonb_array_elements(v->'events') with ordinality as x(e, ord)
+            where e->>'id' is distinct from p_event_id
+          ), '[]'::jsonb), true)
+        else v end
+      )
+      from jsonb_each(coalesce(p_payload->'ledgers', '{}'::jsonb)) as t(k, v)
+    ), '{}'::jsonb),
+    true
+  );
+$;
+revoke all on function private.family_payload_without_event(jsonb, text) from public, anon, authenticated;
+
 create or replace function public.admin_save_family_user_data(
   p_target_user_id uuid, p_payload jsonb, p_expected_revision bigint,
   p_action text, p_event_id text
@@ -131,6 +159,8 @@ declare
   v_new_count integer := 0;
   v_count integer;
   v_ledger jsonb;
+  v_old_event jsonb;
+  v_new_event jsonb;
 begin
   if (select auth.uid()) is null then raise exception 'Authentication required'; end if;
   if not (select private.is_family_admin()) then raise exception 'Administrator permission required'; end if;
@@ -170,6 +200,32 @@ begin
   end if;
   if p_action = 'delete_transaction' and (v_old_count <> 1 or v_new_count <> 0) then
     raise exception 'Deleted transaction must exist exactly once before and be absent after';
+  end if;
+
+  -- An administrator action must not silently rewrite other transactions,
+  -- balances, settings, or unrelated fields in the member's payload.
+  if private.family_payload_without_event(v_old_payload, p_event_id)
+       is distinct from private.family_payload_without_event(p_payload, p_event_id) then
+    raise exception 'Administrator action may change only the selected transaction';
+  end if;
+
+  if p_action = 'edit_transaction' then
+    for v_ledger in select value from jsonb_each(coalesce(v_old_payload->'ledgers', '{}'::jsonb)) loop
+      if jsonb_typeof(v_ledger->'events') = 'array' then
+        select e into v_old_event from jsonb_array_elements(v_ledger->'events') e where e->>'id' = p_event_id;
+      end if;
+    end loop;
+    for v_ledger in select value from jsonb_each(coalesce(p_payload->'ledgers', '{}'::jsonb)) loop
+      if jsonb_typeof(v_ledger->'events') = 'array' then
+        select e into v_new_event from jsonb_array_elements(v_ledger->'events') e where e->>'id' = p_event_id;
+      end if;
+    end loop;
+    -- ID and any future metadata remain immutable. Only date, cycle, type,
+    -- and amount can change during a correction.
+    if (v_old_event - 'date' - 'cycle' - 'type' - 'amount')
+         is distinct from (v_new_event - 'date' - 'cycle' - 'type' - 'amount') then
+      raise exception 'Only transaction date, cycle, type, and amount may be corrected';
+    end if;
   end if;
 
   perform set_config('app.family_admin_action', p_action, true);
