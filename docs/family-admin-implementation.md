@@ -29,7 +29,8 @@ See `supabase/admin-family-controls.sql`. It is a reviewable SQL draft, not a mi
 - A GitHub Actions workflow starts a disposable PostgreSQL 16 service and applies only synthetic test fixtures plus the SQL draft.
 - The tests cover ordinary-member isolation (including membership-list and audit visibility), rejection of cross-member updates and non-admin RPC calls, admin access to exactly four synthetic members, one edit, one deletion, audit records, revision increments, stale-revision rejection, direct-update rejection, and rejection of unrelated payload changes.
 - Latest disposable PostgreSQL 16 run passed after the SECURITY DEFINER-only write-path hardening; the final assertion output was `PASS: synthetic family-admin SQL checks completed`.
-- The UI syntax/guardrail workflow also passed after the latest commit.
+- The UI syntax/guardrail workflow also runs dedicated tests for payday boundaries, month-end handling, leap years, invalid dates, and missing start-day settings.
+- Added a separate owner-only four-account seed template with placeholder identities. It refuses to run if the membership table is non-empty or all four accounts are not matched.
 - This workflow does not connect to Supabase, does not use production credentials, and does not read or write any family data.
 - GitHub Actions usage is subject to the repository/account's included quota; this workflow is short and uses no paid Supabase resources. If GitHub reports a quota restriction, do not enable paid usage—use a local PostgreSQL/Supabase CLI environment instead.
 
@@ -39,6 +40,8 @@ See `supabase/admin-family-controls.sql`. It is a reviewable SQL draft, not a mi
 - Renders other members in an isolated display model; it does not replace the administrator's own state, storage key, or local data.
 - Added transaction correction for date, amount, and type, with cycle recalculation based on the target member's own startDay setting.
 - Added a separate deletion action with a confirmation preview.
+- Shows each member's latest recorded cycle balance and the full event history for each currency ledger.
+- Date corrections are refused when the target member has no saved start-day setting; unchanged dates retain the existing cycle.
 - Both actions call the revision-checked admin RPC; stale revisions are rejected and the view is refreshed rather than overwritten.
 - Shows recent administrator audit entries.
 - The browser UI has passed the GitHub Actions inline-JavaScript syntax check. Real Supabase/browser integration remains outstanding.
