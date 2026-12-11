@@ -26,6 +26,6 @@ jobs:
       - name: Prepare disposable auth and user-data fixture
         run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/admin-family-controls-fixture.sql
       - name: Apply administrator SQL draft to disposable database
-        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/admin-family-controls.sql
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211131000_family_admin_controls.sql
       - name: Verify member isolation, admin edits, deletion, and audit
         run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/admin-family-controls-assertions.sql
