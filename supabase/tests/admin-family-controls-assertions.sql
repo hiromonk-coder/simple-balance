@@ -61,7 +61,8 @@ select * from public.admin_save_family_user_data(
   '{"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15}]}}}',
   2,'delete_transaction','e2'
 );
-do $$
+do $
+declare v_ok boolean;
 begin
   if (select count(*) from public.family_admin_audit) <> 2 then
     raise exception 'FAIL: expected two audit records';
@@ -69,7 +70,22 @@ begin
   if (select revision from public.family_user_data where user_id='00000000-0000-0000-0000-000000000002') <> 3 then
     raise exception 'FAIL: revision counter did not advance';
   end if;
-end $$;
+  select ok into v_ok from public.admin_save_family_user_data(
+    '00000000-0000-0000-0000-000000000002',
+    '{"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15}]}}}',
+    1,'edit_transaction','e1'
+  );
+  if v_ok is distinct from false then
+    raise exception 'FAIL: stale revision was not rejected';
+  end if;
+  begin
+    update public.family_user_data set payload = payload
+    where user_id='00000000-0000-0000-0000-000000000003';
+    raise exception 'FAIL: direct cross-member update bypassed admin RPC';
+  exception when others then
+    if sqlerrm = 'FAIL: direct cross-member update bypassed admin RPC' then raise; end if;
+  end;
+end $;
 reset role;
 
 -- A regular self-save / attempted broad rewrite is blocked by admin RPC guard.
