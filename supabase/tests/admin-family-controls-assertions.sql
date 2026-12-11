@@ -61,7 +61,7 @@ select * from public.admin_save_family_user_data(
   '{"ledgers":{"JPY":{"events":[{"id":"e1","date":"2026-12-10","cycle":"2026-12-01","type":"expense","amount":15}]}}}',
   2,'delete_transaction','e2'
 );
-do $
+do $admin_guard$
 declare v_ok boolean;
 begin
   if (select count(*) from public.family_admin_audit) <> 2 then
@@ -85,7 +85,7 @@ begin
   exception when others then
     if sqlerrm = 'FAIL: direct cross-member update bypassed admin RPC' then raise; end if;
   end;
-end $;
+end $admin_guard$;
 reset role;
 
 -- A regular self-save / attempted broad rewrite is blocked by admin RPC guard.
