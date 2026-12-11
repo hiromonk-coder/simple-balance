@@ -50,6 +50,8 @@ jobs:
             -e 's/<MEMBER_3_EMAIL>/member3@example.test/g' \
             supabase/seed-family-members.template.sql > /tmp/seed-family.sql
           psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f /tmp/seed-family.sql
+      - name: Apply optimized family data policies
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211140000_optimize_family_data_policies.sql
       - name: Verify seed template refuses to overwrite existing memberships
         run: |
           if psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f /tmp/seed-family.sql >/tmp/seed-repeat.log 2>&1; then
