@@ -156,6 +156,8 @@ declare
   v_ledger jsonb;
   v_old_event jsonb;
   v_new_event jsonb;
+  v_old_ledger_key text;
+  v_new_ledger_key text;
 begin
   if (select auth.uid()) is null then raise exception 'Authentication required'; end if;
   if not (select private.is_family_admin()) then raise exception 'Administrator permission required'; end if;
@@ -207,20 +209,42 @@ begin
   if p_action = 'edit_transaction' then
     for v_ledger in select value from jsonb_each(coalesce(v_old_payload->'ledgers', '{}'::jsonb)) loop
       if jsonb_typeof(v_ledger->'events') = 'array' then
-        select x.e into v_old_event from jsonb_array_elements(v_ledger->'events') as x(e) where x.e->>'id' = p_event_id;
+        select x.e, k.key into v_old_event, v_old_ledger_key
+        from jsonb_each(coalesce(v_old_payload->'ledgers', '{}'::jsonb)) as k(key,value)
+        cross join lateral jsonb_array_elements(k.value->'events') as x(e)
+        where x.e->>'id' = p_event_id;
       end if;
     end loop;
     for v_ledger in select value from jsonb_each(coalesce(p_payload->'ledgers', '{}'::jsonb)) loop
       if jsonb_typeof(v_ledger->'events') = 'array' then
-        select x.e into v_new_event from jsonb_array_elements(v_ledger->'events') as x(e) where x.e->>'id' = p_event_id;
+        select x.e, k.key into v_new_event, v_new_ledger_key
+        from jsonb_each(coalesce(p_payload->'ledgers', '{}'::jsonb)) as k(key,value)
+        cross join lateral jsonb_array_elements(k.value->'events') as x(e)
+        where x.e->>'id' = p_event_id;
       end if;
     end loop;
     -- ID and any future metadata remain immutable. Only date, cycle, type,
     -- and amount can change during a correction.
+    if v_old_ledger_key is distinct from v_new_ledger_key then
+      raise exception 'Transaction currency/ledger cannot be changed';
+    end if;
     if (v_old_event - 'date' - 'cycle' - 'type' - 'amount')
          is distinct from (v_new_event - 'date' - 'cycle' - 'type' - 'amount') then
       raise exception 'Only transaction date, cycle, type, and amount may be corrected';
     end if;
+    if v_new_event->>'type' not in ('income','expense') then
+      raise exception 'Unsupported transaction type';
+    end if;
+    if jsonb_typeof(v_new_event->'amount') is distinct from 'number'
+       or (v_new_event->>'amount')::numeric <= 0
+       or trunc((v_new_event->>'amount')::numeric) <> (v_new_event->>'amount')::numeric then
+      raise exception 'Transaction amount must be a positive integer';
+    end if;
+    if coalesce(v_new_event->>'date','') = '' or coalesce(v_new_event->>'cycle','') = '' then
+      raise exception 'Transaction date and cycle are required';
+    end if;
+    perform (v_new_event->>'date')::timestamptz;
+    perform (v_new_event->>'cycle')::date;
   end if;
 
   perform set_config('app.family_admin_action', p_action, true);
