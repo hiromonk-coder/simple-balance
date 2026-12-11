@@ -20,6 +20,13 @@ begin
     raise exception 'FAIL: ordinary member can see the family membership list';
   end if;
   begin
+    update public.family_members set member_role='admin'
+    where user_id='00000000-0000-0000-0000-000000000002';
+    if found then raise exception 'FAIL: ordinary member promoted self to admin'; end if;
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
     update public.family_user_data set payload = payload
     where user_id='00000000-0000-0000-0000-000000000003';
     if found then raise exception 'FAIL: ordinary member updated another member row'; end if;
