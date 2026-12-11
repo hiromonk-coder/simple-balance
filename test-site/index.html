@@ -100,6 +100,13 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
   onchange="importBackup(this)"
 >
 </div></section>
+<section id="admin" class="screen">
+  <h2>家族管理（管理者）</h2>
+  <p class="small muted" id="adminStatus">管理者権限を確認しています…</p>
+  <div id="adminFamilyList" class="list"></div>
+  <h3>管理操作の記録</h3>
+  <div id="adminAuditList" class="list"></div>
+</section>
 </main>
 </div></div>
 <div id="modal" class="modal"><div class="sheet"><div class="row"><h2 id="modalTitle">支出</h2><button onclick="closeModal()">✕</button></div><div class="amount" id="amount">0</div><div class="numpad">
@@ -108,7 +115,7 @@ body.family-authenticated #familyGate{display:none}body.family-authenticated #fa
 <button onclick="key('7')">7</button><button onclick="key('8')">8</button><button onclick="key('9')">9</button>
 <button onclick="clearKey()">C</button><button onclick="key('0')">0</button><button onclick="key('00')">00</button><button onclick="backspace()">⌫</button>
 </div><button class="primary" style="width:100%;margin-top:12px" onclick="commitAmount()">確定</button></div></div>
-<div id="menu" class="menu" onclick="closeMenu(event)"><div class="drawer" onclick="event.stopPropagation()"><h2>メニュー</h2><button onclick="go('home')">残高</button><button onclick="go('history')">履歴</button><button onclick="go('carry')">繰越金</button><button onclick="go('settings')">設定</button></div></div>
+<div id="menu" class="menu" onclick="closeMenu(event)"><div class="drawer" onclick="event.stopPropagation()"><h2>メニュー</h2><button onclick="go('home')">残高</button><button onclick="go('history')">履歴</button><button onclick="go('carry')">繰越金</button><button onclick="go('settings')">設定</button><button id="adminMenuButton" style="display:none" onclick="go('admin')">家族管理（管理者）</button></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SUPABASE_URL = 'https://uloukfulszvgwsogiymk.supabase.co';
@@ -198,6 +205,7 @@ async function familyLoadUser(user){
   if(status)status.textContent='ログイン中：'+(user.email||'登録済みアカウント');
   appInitialized=true; syncReady=false; initApp();
   await initializeCloudSync(!!saved);
+  await initFamilyAdminPanel();
 }
 async function fetchCloudRow(){
   if(!syncUser)throw new Error('ログインしていません。');
@@ -553,6 +561,206 @@ function render(){
  }
  document.getElementById('currencySelect').value=state.currency;
 }
+function adminLedgerCycleNet(ledger,cycleKey){
+  const cycle=(ledger.cycles||{})[cycleKey]||{};
+  return Number(cycle.income||0)+(ledger.events||[]).filter(e=>String(e.cycle)===String(cycleKey))
+    .reduce((sum,e)=>sum+((e.type==='expense'||e.type==='repayment')?-1:1)*Number(e.amount||0),0);
+}
+function adminLedgerClosingBalance(ledger,cycleKey){
+  const baselines=Array.isArray(ledger.balanceBaselines)?ledger.balanceBaselines:[];
+  const baseline=baselines.filter(x=>x&&x.cycleKey&&x.cycleKey<=cycleKey)
+    .sort((a,b)=>String(a.cycleKey).localeCompare(String(b.cycleKey))).pop();
+  if(!baseline)return adminLedgerCycleNet(ledger,cycleKey);
+  const priorKeys=[...new Set(Object.keys(ledger.cycles||{}).concat((ledger.events||[]).map(e=>String(e.cycle||''))))]
+    .filter(k=>k&&k>=baseline.cycleKey&&k<cycleKey);
+  return Number(baseline.amount||0)+priorKeys.reduce((sum,k)=>sum+adminLedgerCycleNet(ledger,k),0)+adminLedgerCycleNet(ledger,cycleKey);
+}
+function adminEventLabel(type){
+  return ({salary:'給与',income:'臨時収入',expense:'支出',loan:'借入',repayment:'借入返済'})[type]||'取引';
+}
+function adminCycleKeyForDate(dateValue,startDay){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dateValue))throw new Error('日付は YYYY-MM-DD で入力してください。');
+  const [year,month,day]=dateValue.split('-').map(Number);
+  const chosen=new Date(year,month-1,day);
+  if(chosen.getFullYear()!==year||chosen.getMonth()!==month-1||chosen.getDate()!==day)throw new Error('存在する日付を入力してください。');
+  const start=Number(startDay);
+  if(!Number.isInteger(start)||!(start===99||(start>=1&&start<=31)))throw new Error('このメンバーの起点日が未設定です。先に本人の設定を保存してください。');
+  const days=(y,m)=>new Date(y,m+1,0).getDate();
+  let target=start===99?days(year,month-1):Math.min(start,days(year,month-1));
+  let cycle=new Date(year,month-1,target);
+  if(chosen<cycle){
+    const pm=new Date(year,month-2,1);
+    target=start===99?days(pm.getFullYear(),pm.getMonth()):Math.min(start,days(pm.getFullYear(),pm.getMonth()));
+    cycle=new Date(pm.getFullYear(),pm.getMonth(),target);
+  }
+  return cycle.getFullYear()+'-'+String(cycle.getMonth()+1).padStart(2,'0')+'-'+String(cycle.getDate()).padStart(2,'0');
+}
+async function adminSubmitTransactionChange(member,row,payload,eventId,action){
+  const status=document.getElementById('adminStatus');
+  try{
+    status.textContent='管理者操作を保存しています…';
+    const {data,error}=await supabaseClient.rpc('admin_save_family_user_data',{
+      p_target_user_id:member.user_id,
+      p_payload:payload,
+      p_expected_revision:Number(row.revision),
+      p_action:action,
+      p_event_id:String(eventId)
+    });
+    if(error)throw error;
+    const result=Array.isArray(data)?data[0]:data;
+    if(!result||!result.ok){
+      status.textContent='他の端末で更新されています。安全のため変更しませんでした。画面を再読み込みしてください。';
+      await initFamilyAdminPanel();
+      return;
+    }
+    await initFamilyAdminPanel();
+    status.textContent='管理者操作を保存しました。監査記録にも保存されています。';
+  }catch(error){
+    console.error('admin transaction action',error);
+    status.textContent='保存できませんでした。データは上書きしていません。';
+    alert('管理者操作を保存できませんでした。\\n'+(error.message||'原因不明'));
+  }
+}
+async function adminEditTransaction(member,row,payload,currency,event){
+  const currentDate=String(event.date||'').slice(0,10);
+  const dateValue=prompt('訂正後の日付（YYYY-MM-DD）',currentDate);
+  if(dateValue===null)return;
+  const typeOptions=['salary','income','expense','loan','repayment'];
+  const currentType=typeOptions.indexOf(event.type);
+  if(currentType<0){alert('この取引区分は訂正対象にできません。');return;}
+  const typeValue=prompt('訂正後の取引区分を番号で入力してください。\\n1：給与　2：臨時収入　3：支出　4：借入　5：借入返済',String(currentType+1));
+  if(typeValue===null)return;
+  if(!/^[1-5]$/.test(typeValue)){alert('取引区分は 1～5 の番号で入力してください。');return;}
+  const amountValue=prompt('訂正後の金額（1円以上の整数）',String(event.amount));
+  if(amountValue===null)return;
+  const amount=Number(amountValue);
+  if(!Number.isSafeInteger(amount)||amount<=0){alert('金額は1以上の整数で入力してください。');return;}
+  let cycle=event.cycle;
+  if(dateValue!==currentDate){
+    try{cycle=adminCycleKeyForDate(dateValue,payload.startDay);}
+    catch(error){alert(error.message);return;}
+  }
+  const next=JSON.parse(JSON.stringify(payload));
+  const ledger=next.ledgers&&next.ledgers[currency];
+  const target=ledger&&ledger.events.find(e=>String(e.id)===String(event.id));
+  if(!target){alert('訂正対象の取引が見つかりません。画面を更新してください。');return;}
+  target.date=new Date(dateValue+'T12:00:00').toISOString();
+  target.cycle=cycle;
+  target.type=typeOptions[Number(typeValue)-1];
+  target.amount=amount;
+  if(!confirm('次の内容に訂正します。\\n'+dateValue+' / '+adminEventLabel(target.type)+' / '+amount.toLocaleString('ja-JP')+'\\n実行しますか？'))return;
+  await adminSubmitTransactionChange(member,row,next,event.id,'edit_transaction');
+}
+async function adminDeleteTransaction(member,row,payload,currency,event){
+  const date=String(event.date||'').slice(0,10);
+  const type=event.type==='expense'?'支出':'収入';
+  if(!confirm('この取引を削除します。\\n'+date+' / '+type+' / '+Number(event.amount||0).toLocaleString('ja-JP')+'\\n削除後は監査記録に残ります。実行しますか？'))return;
+  const next=JSON.parse(JSON.stringify(payload));
+  const ledger=next.ledgers&&next.ledgers[currency];
+  if(!ledger){alert('削除対象の通貨データがありません。');return;}
+  const before=ledger.events.length;
+  ledger.events=ledger.events.filter(e=>String(e.id)!==String(event.id));
+  if(ledger.events.length!==before-1){alert('削除対象が一意に特定できません。画面を更新してください。');return;}
+  await adminSubmitTransactionChange(member,row,next,event.id,'delete_transaction');
+}
+
+async function initFamilyAdminPanel(){
+  const status=document.getElementById('adminStatus');
+  const menuButton=document.getElementById('adminMenuButton');
+  const list=document.getElementById('adminFamilyList');
+  const auditList=document.getElementById('adminAuditList');
+  if(!syncUser || !status || !menuButton || !list || !auditList)return;
+  status.textContent='管理者権限を確認しています…';
+  list.replaceChildren(); auditList.replaceChildren();
+  try{
+    const {data:own,error:ownError}=await supabaseClient.from('family_members')
+      .select('user_id,member_role,is_active').eq('user_id',syncUser.id).maybeSingle();
+    if(ownError)throw ownError;
+    if(!own || own.member_role!=='admin' || own.is_active!==true){
+      menuButton.style.display='none';
+      status.textContent='このアカウントには管理者権限がありません。';
+      return;
+    }
+    menuButton.style.display='block';
+    const [{data:members,error:membersError},{data:rows,error:rowsError},{data:audit,error:auditError}]=await Promise.all([
+      supabaseClient.from('family_members').select('user_id,email,display_name,member_role,is_active').eq('is_active',true),
+      supabaseClient.from('family_user_data').select('user_id,payload,revision,updated_at'),
+      supabaseClient.from('family_admin_audit').select('id,actor_user_id,target_user_id,action,event_id,old_revision,new_revision,created_at').order('created_at',{ascending:false}).limit(50)
+    ]);
+    if(membersError)throw membersError;
+    if(rowsError)throw rowsError;
+    if(auditError)throw auditError;
+    const rowByUser=new Map((rows||[]).map(r=>[r.user_id,r]));
+    (members||[]).forEach(member=>{
+      const card=document.createElement('div');card.className='card';
+      const heading=document.createElement('b');heading.textContent=member.display_name||member.email;
+      const email=document.createElement('div');email.className='small muted';email.textContent=member.email;
+      card.append(heading,email);
+      const row=rowByUser.get(member.user_id);
+      if(!row){
+        const empty=document.createElement('p');empty.className='small muted';empty.textContent='クラウド履歴はありません。';card.appendChild(empty);
+      }else{
+        const meta=document.createElement('p');meta.className='small muted';meta.textContent='更新：'+formatCloudTime(row.updated_at)+' · revision '+row.revision;card.appendChild(meta);
+        const rawPayload=JSON.parse(JSON.stringify(row.payload));
+        const payload=normalizeFamilyState(JSON.parse(JSON.stringify(row.payload)));
+        Object.entries(payload.ledgers||{}).forEach(([currency,ledger])=>{
+          const title=document.createElement('b');title.textContent=currency;card.appendChild(title);
+          const cycleKeys=[...new Set([
+            ...Object.keys(ledger.cycles||{}),
+            ...(ledger.events||[]).map(e=>String(e.cycle||'')),
+            ...(ledger.balanceBaselines||[]).map(x=>String(x.cycleKey||''))
+          ].filter(Boolean))].sort().reverse();
+          if(cycleKeys.length){
+            const latestCycle=cycleKeys[0];
+            const latestBalance=adminLedgerClosingBalance(ledger,latestCycle);
+            const balanceLine=document.createElement('div');balanceLine.className='item';
+            const balanceLabel=document.createElement('div');balanceLabel.className='small muted';balanceLabel.textContent='最新登録周期（'+latestCycle+'）の残高';
+            const balanceAmount=document.createElement('b');balanceAmount.textContent=currency+' '+latestBalance.toLocaleString('ja-JP');
+            balanceLine.append(balanceLabel,balanceAmount);card.appendChild(balanceLine);
+          }
+          const debtBalance=(ledger.events||[]).reduce((sum,e)=>sum+(e.type==='loan'?Number(e.amount||0):e.type==='repayment'?-Number(e.amount||0):0),0);
+          const debtLine=document.createElement('div');debtLine.className='item';
+          const debtLabel=document.createElement('div');debtLabel.className='small muted';debtLabel.textContent='借入残高';
+          const debtAmount=document.createElement('b');debtAmount.textContent=currency+' '+debtBalance.toLocaleString('ja-JP');
+          debtLine.append(debtLabel,debtAmount);card.appendChild(debtLine);
+          const events=[...(ledger.events||[])].sort((a,b)=>new Date(b.date)-new Date(a.date));
+          if(!events.length){const p=document.createElement('p');p.className='small muted';p.textContent='取引履歴なし';card.appendChild(p);}
+          events.forEach(event=>{
+            const line=document.createElement('div');line.className='item';
+            const rowLine=document.createElement('div');rowLine.className='row';
+            const type=document.createElement('span');type.textContent=adminEventLabel(event.type);
+            const amount=document.createElement('b');amount.textContent=((event.type==='expense'||event.type==='repayment')?'-':'+')+currency+' '+Number(event.amount||0).toLocaleString('ja-JP');
+            rowLine.append(type,amount);
+            const detail=document.createElement('div');detail.className='small muted';detail.textContent=String(event.date||'').slice(0,10)+' · '+String(event.cycle||'');
+            line.append(rowLine,detail);
+            const controls=document.createElement('div');controls.className='row';controls.style.marginTop='8px';
+            const editButton=document.createElement('button');editButton.className='secondary';editButton.textContent='訂正';
+            editButton.addEventListener('click',()=>adminEditTransaction(member,row,rawPayload,currency,event));
+            const deleteButton=document.createElement('button');deleteButton.className='dangerbtn';deleteButton.textContent='削除';
+            deleteButton.addEventListener('click',()=>adminDeleteTransaction(member,row,rawPayload,currency,event));
+            controls.append(editButton,deleteButton);line.appendChild(controls);card.appendChild(line);
+          });
+        });
+      }
+      list.appendChild(card);
+    });
+    const memberNames=new Map((members||[]).map(m=>[m.user_id,m.display_name||m.email]));
+    (audit||[]).forEach(entry=>{
+      const line=document.createElement('div');line.className='item';
+      const action=document.createElement('b');action.textContent=entry.action==='delete_transaction'?'取引削除':entry.action==='edit_transaction'?'取引訂正':'管理者更新';
+      const detail=document.createElement('div');detail.className='small muted';
+      detail.textContent=(memberNames.get(entry.target_user_id)||'対象メンバー')+' · '+formatCloudTime(entry.created_at)+' · revision '+entry.old_revision+' → '+entry.new_revision;
+      line.append(action,detail);auditList.appendChild(line);
+    });
+    if(!(audit||[]).length){const empty=document.createElement('div');empty.className='empty';empty.textContent='管理操作の記録はありません。';auditList.appendChild(empty);}
+    status.textContent='管理者としてログイン中 · '+(members||[]).length+'人の登録状況';
+  }catch(error){
+    menuButton.style.display='none';
+    status.textContent='管理者情報を取得できませんでした。データの変更は行っていません。';
+    console.error('family admin overview',error);
+  }
+}
+
 function openMenu(){document.getElementById('menu').classList.add('show')} function closeMenu(){document.getElementById('menu').classList.remove('show')}
 function go(id){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));document.getElementById(id).classList.add('active');closeMenu();render()}
 function openExpense(){mode='expense';input='0';document.getElementById('modalTitle').textContent='支出を入力';showModal()}

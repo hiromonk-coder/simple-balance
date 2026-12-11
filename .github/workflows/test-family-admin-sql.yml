@@ -1,0 +1,70 @@
+name: Test family administrator SQL (free local PostgreSQL)
+on:
+  push:
+    branches:
+      - feature/family-admin-controls
+  pull_request:
+    branches:
+      - security/harden-family-app-2026-12-05
+jobs:
+  postgres-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare disposable auth and user-data fixture
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/admin-family-controls-fixture.sql
+      - name: Verify deployable migration matches reviewed SQL draft
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          draft=Path("supabase/admin-family-controls.sql").read_text(encoding="utf-8")
+          migration=Path("supabase/migrations/20261211133134_family_admin_controls.sql").read_text(encoding="utf-8")
+          draft=draft.replace(
+              "-- Family administrator controls (reviewable draft; NOT applied to Supabase)",
+              "-- Migration: family administrator controls.\n-- Apply only after explicit production rollout approval and a fresh backup.\n-- This migration creates no membership rows; use the separately reviewed seed template."
+          )
+          if draft != migration:
+              raise SystemExit("Migration file has drifted from reviewed SQL draft")
+          print("PASS: migration and reviewed SQL draft are identical")
+          PY
+      - name: Apply administrator SQL draft to disposable database
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211133134_family_admin_controls.sql
+      - name: Seed four synthetic family members using the guarded template
+        run: |
+          sed \
+            -e 's/<ADMIN_ACCOUNT_EMAIL>/admin@example.test/g' \
+            -e 's/<MEMBER_1_EMAIL>/member1@example.test/g' \
+            -e 's/<MEMBER_2_EMAIL>/member2@example.test/g' \
+            -e 's/<MEMBER_3_EMAIL>/member3@example.test/g' \
+            supabase/seed-family-members.template.sql > /tmp/seed-family.sql
+          psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f /tmp/seed-family.sql
+      - name: Apply optimized family data policies
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211133418_optimize_family_data_policies.sql
+      - name: Apply all-supported transaction type migration
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211134113_allow_all_family_transaction_types.sql
+      - name: Verify seed template refuses to overwrite existing memberships
+        run: |
+          if psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f /tmp/seed-family.sql >/tmp/seed-repeat.log 2>&1; then
+            echo "FAIL: repeated seed unexpectedly succeeded"
+            exit 1
+          fi
+          grep -q "family_members is not empty" /tmp/seed-repeat.log
+          echo "PASS: repeated seed safely refused"
+      - name: Verify member isolation, admin edits, deletion, and audit
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/admin-family-controls-assertions.sql
+      - name: Verify non-destructive administrator feature rollback
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/rollback-family-admin-controls.sql
+          psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/admin-family-controls-rollback-assertions.sql
