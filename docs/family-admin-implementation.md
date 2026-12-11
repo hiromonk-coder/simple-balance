@@ -27,7 +27,7 @@ See `supabase/admin-family-controls.sql`. It is a reviewable SQL draft, not a mi
 ## Free verification path
 - No Supabase paid development branch is required or requested.
 - A GitHub Actions workflow starts a disposable PostgreSQL 16 service and applies only synthetic test fixtures plus the SQL draft.
-- The tests cover ordinary-member isolation (including membership-list and audit visibility), rejection of cross-member updates and non-admin RPC calls, exactly four synthetic memberships with one admin, blocked role self-promotion, one edit, one deletion, audit records, revision increments, stale-revision rejection, forged-audit-setting rejection, invalid cycle rejection, missing start-day rejection, and rejection of unrelated payload changes.
+- The tests cover ordinary-member isolation (including membership-list and audit visibility), rejection of cross-member updates and non-admin RPC calls, exactly four synthetic memberships with one admin, blocked administrator-side and member-side role changes, one edit, one deletion, audit records, revision increments, stale-revision rejection, forged-audit-setting rejection, invalid cycle rejection, missing start-day rejection, and rejection of unrelated payload changes.
 - CI also verifies that the seed template refuses a second run rather than overwriting existing memberships.
 - Latest disposable PostgreSQL 16 run passed after the SECURITY DEFINER-only write-path hardening; the final assertion output was `PASS: synthetic family-admin SQL checks completed`.
 - The UI syntax/guardrail workflow also runs dedicated tests for payday boundaries, month-end handling, leap years, invalid dates, and missing start-day settings.
