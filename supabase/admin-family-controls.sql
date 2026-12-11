@@ -134,9 +134,9 @@ declare
 begin
   if (select auth.uid()) is null then raise exception 'Authentication required'; end if;
   if not (select private.is_family_admin()) then raise exception 'Administrator permission required'; end if;
-  if p_action not in ('edit_transaction', 'delete_transaction') then raise exception 'Unsupported administrator action'; end if;
+  if p_action is null or p_action not in ('edit_transaction', 'delete_transaction') then raise exception 'Unsupported administrator action'; end if;
   if p_event_id is null or length(trim(p_event_id)) = 0 then raise exception 'Transaction ID is required'; end if;
-  if jsonb_typeof(p_payload) <> 'object' then raise exception 'Payload must be a JSON object'; end if;
+  if jsonb_typeof(p_payload) is distinct from 'object' then raise exception 'Payload must be a JSON object'; end if;
   if not exists (select 1 from public.family_members fm where fm.user_id = p_target_user_id and fm.is_active) then
     raise exception 'Target is not an active family member';
   end if;
