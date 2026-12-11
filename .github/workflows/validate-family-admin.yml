@@ -48,3 +48,5 @@ jobs:
           grep -q "initFamilyAdminPanel" simple-balance-family-test.html
           grep -q "family_admin_audit" simple-balance-family-test.html
           grep -q "adminMenuButton" simple-balance-family-test.html
+      - name: Test administrator cycle date calculation
+        run: node --test supabase/tests/admin-cycle-key.test.mjs
