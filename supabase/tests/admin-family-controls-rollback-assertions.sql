@@ -13,6 +13,10 @@ begin
       'public.admin_save_family_user_data(uuid,jsonb,bigint,text,text)','EXECUTE') then
     raise exception 'FAIL: rollback left admin RPC executable';
   end if;
+  if has_function_privilege('authenticated',
+      'private.admin_save_family_user_data_internal(uuid,jsonb,bigint,text,text)','EXECUTE') then
+    raise exception 'FAIL: rollback left private admin function executable';
+  end if;
 end $$;
 reset role;
 
