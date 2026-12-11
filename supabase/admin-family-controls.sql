@@ -276,5 +276,3 @@ $wrapper$;
 revoke all on function public.admin_save_family_user_data(uuid, jsonb, bigint, text, text) from public, anon;
 grant execute on function public.admin_save_family_user_data(uuid, jsonb, bigint, text, text) to authenticated;
 
-grant execute on function public.admin_save_family_user_data(uuid, jsonb, bigint, text, text) to authenticated;
-
