@@ -682,6 +682,86 @@ function exportBackup(){
 
 
 
+function adminCycleKeyForDate(dateValue,startDay){
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(dateValue))throw new Error('日付は YYYY-MM-DD で入力してください。');
+  const [year,month,day]=dateValue.split('-').map(Number);
+  const chosen=new Date(year,month-1,day);
+  if(chosen.getFullYear()!==year||chosen.getMonth()!==month-1||chosen.getDate()!==day)throw new Error('存在する日付を入力してください。');
+  const start=Number(startDay)||1;
+  const days=(y,m)=>new Date(y,m+1,0).getDate();
+  let target=start===99?days(year,month-1):Math.min(start,days(year,month-1));
+  let cycle=new Date(year,month-1,target);
+  if(chosen<cycle){
+    const pm=new Date(year,month-2,1);
+    target=start===99?days(pm.getFullYear(),pm.getMonth()):Math.min(start,days(pm.getFullYear(),pm.getMonth()));
+    cycle=new Date(pm.getFullYear(),pm.getMonth(),target);
+  }
+  return cycle.getFullYear()+'-'+String(cycle.getMonth()+1).padStart(2,'0')+'-'+String(cycle.getDate()).padStart(2,'0');
+}
+async function adminSubmitTransactionChange(member,row,payload,eventId,action){
+  const status=document.getElementById('adminStatus');
+  try{
+    status.textContent='管理者操作を保存しています…';
+    const {data,error}=await supabaseClient.rpc('admin_save_family_user_data',{
+      p_target_user_id:member.user_id,
+      p_payload:payload,
+      p_expected_revision:Number(row.revision),
+      p_action:action,
+      p_event_id:String(eventId)
+    });
+    if(error)throw error;
+    const result=Array.isArray(data)?data[0]:data;
+    if(!result||!result.ok){
+      status.textContent='他の端末で更新されています。安全のため変更しませんでした。画面を再読み込みしてください。';
+      await initFamilyAdminPanel();
+      return;
+    }
+    await initFamilyAdminPanel();
+    status.textContent='管理者操作を保存しました。監査記録にも保存されています。';
+  }catch(error){
+    console.error('admin transaction action',error);
+    status.textContent='保存できませんでした。データは上書きしていません。';
+    alert('管理者操作を保存できませんでした。\\n'+(error.message||'原因不明'));
+  }
+}
+async function adminEditTransaction(member,row,payload,currency,event){
+  const currentDate=String(event.date||'').slice(0,10);
+  const dateValue=prompt('訂正後の日付（YYYY-MM-DD）',currentDate);
+  if(dateValue===null)return;
+  const typeValue=prompt('取引区分を入力してください。\\n1：支出　2：収入',event.type==='expense'?'1':'2');
+  if(typeValue===null)return;
+  if(!['1','2'].includes(typeValue)){alert('取引区分は 1 または 2 で入力してください。');return;}
+  const amountValue=prompt('訂正後の金額（1円以上の整数）',String(event.amount));
+  if(amountValue===null)return;
+  const amount=Number(amountValue);
+  if(!Number.isSafeInteger(amount)||amount<=0){alert('金額は1以上の整数で入力してください。');return;}
+  let cycle;
+  try{cycle=adminCycleKeyForDate(dateValue,payload.startDay);}
+  catch(error){alert(error.message);return;}
+  const next=JSON.parse(JSON.stringify(payload));
+  const ledger=next.ledgers&&next.ledgers[currency];
+  const target=ledger&&ledger.events.find(e=>String(e.id)===String(event.id));
+  if(!target){alert('訂正対象の取引が見つかりません。画面を更新してください。');return;}
+  target.date=new Date(dateValue+'T12:00:00').toISOString();
+  target.cycle=cycle;
+  target.type=typeValue==='1'?'expense':'income';
+  target.amount=amount;
+  if(!confirm('次の内容に訂正します。\\n'+dateValue+' / '+(target.type==='expense'?'支出':'収入')+' / '+amount.toLocaleString('ja-JP')+'\\n実行しますか？'))return;
+  await adminSubmitTransactionChange(member,row,next,event.id,'edit_transaction');
+}
+async function adminDeleteTransaction(member,row,payload,currency,event){
+  const date=String(event.date||'').slice(0,10);
+  const type=event.type==='expense'?'支出':'収入';
+  if(!confirm('この取引を削除します。\\n'+date+' / '+type+' / '+Number(event.amount||0).toLocaleString('ja-JP')+'\\n削除後は監査記録に残ります。実行しますか？'))return;
+  const next=JSON.parse(JSON.stringify(payload));
+  const ledger=next.ledgers&&next.ledgers[currency];
+  if(!ledger){alert('削除対象の通貨データがありません。');return;}
+  const before=ledger.events.length;
+  ledger.events=ledger.events.filter(e=>String(e.id)!==String(event.id));
+  if(ledger.events.length!==before-1){alert('削除対象が一意に特定できません。画面を更新してください。');return;}
+  await adminSubmitTransactionChange(member,row,next,event.id,'delete_transaction');
+}
+
 async function initFamilyAdminPanel(){
   const status=document.getElementById('adminStatus');
   const menuButton=document.getElementById('adminMenuButton');
@@ -731,7 +811,13 @@ async function initFamilyAdminPanel(){
             const amount=document.createElement('b');amount.textContent=(event.type==='expense'?'-':'+')+currency+' '+Number(event.amount||0).toLocaleString('ja-JP');
             rowLine.append(type,amount);
             const detail=document.createElement('div');detail.className='small muted';detail.textContent=String(event.date||'').slice(0,10)+' · '+String(event.cycle||'');
-            line.append(rowLine,detail);card.appendChild(line);
+            line.append(rowLine,detail);
+            const controls=document.createElement('div');controls.className='row';controls.style.marginTop='8px';
+            const editButton=document.createElement('button');editButton.className='secondary';editButton.textContent='訂正';
+            editButton.addEventListener('click',()=>adminEditTransaction(member,row,payload,currency,event));
+            const deleteButton=document.createElement('button');deleteButton.className='dangerbtn';deleteButton.textContent='削除';
+            deleteButton.addEventListener('click',()=>adminDeleteTransaction(member,row,payload,currency,event));
+            controls.append(editButton,deleteButton);line.appendChild(controls);card.appendChild(line);
           });
         });
       }
