@@ -1,0 +1,31 @@
+name: Test family administrator SQL (free local PostgreSQL)
+on:
+  push:
+    branches:
+      - feature/family-admin-controls
+  pull_request:
+    branches:
+      - security/harden-family-app-2026-12-05
+jobs:
+  postgres-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare disposable auth and user-data fixture
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/admin-family-controls-fixture.sql
+      - name: Apply administrator SQL draft to disposable database
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/admin-family-controls.sql
+      - name: Verify member isolation, admin edits, deletion, and audit
+        run: psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/admin-family-controls-assertions.sql
