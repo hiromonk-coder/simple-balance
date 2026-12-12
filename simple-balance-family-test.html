@@ -26,7 +26,9 @@ label{display:block;font-weight:700;margin:14px 0 7px}input,select{width:100%;pa
 #familyGate h1{font-size:23px;margin:0 0 8px}
 #familyGate .gate-actions{display:grid;gap:10px;margin-top:16px}
 body:not(.family-authenticated) .app,body:not(.family-authenticated) #modal,body:not(.family-authenticated) #menu{display:none!important}
-body.family-authenticated #familyGate{display:none}body.family-authenticated #familyGate.recovery-active{display:block}</style>
+body.family-authenticated #familyGate{display:none}body.family-authenticated #familyGate.recovery-active{display:block}body.member-entry #adminMenuButton,body.member-entry #admin{display:none!important}
+body.admin-entry #familyGate button[onclick="familySignUp()"]{display:none!important}
+</style>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
@@ -138,6 +140,27 @@ const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_-r1eBJZAxHm-XJplPalxyw_p_6R4Fcc
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { detectSessionInUrl: true, flowType: 'implicit', persistSession: true, autoRefreshToken: true }
 });
+// The same verified application is served from two distinct entry URLs.
+const APP_ENTRY_MODE = /\/admin\.html$/i.test(location.pathname) ? 'admin' : 'member';
+function configureEntryMode(){
+  document.body.classList.add(APP_ENTRY_MODE==='admin'?'admin-entry':'member-entry');
+  const title=document.querySelector('#familyGate h1');
+  const intro=document.querySelector('#familyGate > p');
+  const signup=document.querySelector('#familyGate button[onclick="familySignUp()"]');
+  const inviteLabel=document.querySelector('label[for="familyInviteCode"]');
+  const inviteField=document.getElementById('familyInviteCode');
+  if(APP_ENTRY_MODE==='admin'){
+    if(title)title.textContent='管理者専用・残高管理';
+    if(intro)intro.textContent='管理者アカウントでログインしてください。一般利用者の登録はこの画面から行えません。';
+    if(signup)signup.style.display='none';
+    if(inviteLabel)inviteLabel.style.display='none';
+    if(inviteField)inviteField.style.display='none';
+  }else{
+    if(title)title.textContent='家族用・残高管理';
+    if(intro)intro.textContent='招待された方はこちらからログイン、または招待コードを使って新規登録してください。';
+  }
+}
+configureEntryMode();
 supabaseClient.auth.onAuthStateChange((event, session) => {
   if(event === 'PASSWORD_RECOVERY'){
     const gate = document.getElementById('familyGate');
@@ -206,6 +229,23 @@ function syncStatus(message){const el=document.getElementById('syncStatus');if(e
 function familyStorageKey(userId){return 'simpleBalanceApp.family.v1:'+userId;}
 async function familyLoadUser(user){
   if(!user || appInitialized)return;
+  if(APP_ENTRY_MODE==='admin'){
+    try{
+      const {data:own,error}=await supabaseClient.from('family_members')
+        .select('user_id,member_role,is_active').eq('user_id',user.id).maybeSingle();
+      if(error)throw error;
+      if(!own || own.member_role!=='admin' || own.is_active!==true){
+        syncStatus('この入口は管理者専用です。一般利用者用のURLをご利用ください。');
+        await supabaseClient.auth.signOut();
+        return;
+      }
+    }catch(e){
+      console.error('admin entry authorization',e);
+      syncStatus('管理者権限を確認できませんでした。一般利用者用のURLをご利用ください。');
+      await supabaseClient.auth.signOut();
+      return;
+    }
+  }
   let membership;
   try{membership=await familyCheckOrRedeemInvite(user);}catch(e){console.error('family membership',e);syncStatus(e.message||'家族招待を確認できませんでした。');return;}
   syncUser=user; KEY=familyStorageKey(user.id);
@@ -228,7 +268,7 @@ async function familyLoadUser(user){
   if(status)status.textContent='ログイン中：'+(user.email||'登録済みアカウント');
   appInitialized=true; syncReady=false; initApp();
   await initializeCloudSync(!!saved, !!membership?.newMember);
-  await initFamilyAdminPanel();
+  if(APP_ENTRY_MODE==='admin') await initFamilyAdminPanel();
 }
 async function fetchCloudRow(){
   if(!syncUser)throw new Error('ログインしていません。');
@@ -417,7 +457,7 @@ async function createFamilyInvite(){
     const expiresAt=new Date(Date.now()+7*24*60*60*1000).toISOString();
     const {data,error}=await supabaseClient.rpc('family_invite_create',{p_token_hash:tokenHash,p_expires_at:expiresAt});
     if(error)throw error;
-    const baseUrl=location.origin+location.pathname;
+    const baseUrl=location.origin+location.pathname.replace(/admin\.html$/i,'');
     const inviteUrl=baseUrl+'?invite='+token;
     document.getElementById('familyInviteUrl').value=inviteUrl;
     document.getElementById('familyInviteToken').value=token;
@@ -472,6 +512,10 @@ async function familyLogin(){
   syncStatus('ログインしました。');
 }
 async function familySignUp(){
+  if(APP_ENTRY_MODE==='admin'){
+    alert('管理者専用画面から新規登録はできません。一般利用者用のURLをご利用ください。');
+    return;
+  }
   const email=document.getElementById('syncEmail').value.trim();
   const password=document.getElementById('syncPassword').value;
   if(!email||!password){alert('メールアドレスとパスワードを入力してください。');return;}
@@ -896,7 +940,7 @@ async function initFamilyAdminPanel(){
 }
 
 function openMenu(){document.getElementById('menu').classList.add('show')} function closeMenu(){document.getElementById('menu').classList.remove('show')}
-function go(id){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));document.getElementById(id).classList.add('active');closeMenu();render()}
+function go(id){if(id==='admin'&&APP_ENTRY_MODE!=='admin')return;const target=document.getElementById(id);if(!target)return;document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));target.classList.add('active');closeMenu();render()}
 function openExpense(){mode='expense';input='0';document.getElementById('modalTitle').textContent='支出を入力';showModal()}
 function openIncome(){mode='income';input='0';document.getElementById('modalTitle').textContent='臨時収入を入力';showModal()}
 function openSalary(){
