@@ -515,7 +515,7 @@ async function familyLogin(){
   return;
 }
   await familyLoadUser(data.user);
-  syncStatus('ログインしました。');
+  if(appInitialized)syncStatus('ログインしました。');
 }
 async function familySignUp(){
   if(APP_ENTRY_MODE==='admin'){
