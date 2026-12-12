@@ -150,6 +150,8 @@ function configureEntryMode(){
   const inviteLabel=document.querySelector('label[for="familyInviteCode"]');
   const inviteField=document.getElementById('familyInviteCode');
   if(APP_ENTRY_MODE==='admin'){
+    const brand=document.querySelector('header .brand');
+    if(brand)brand.textContent='管理者専用・家族管理';
     if(title)title.textContent='管理者専用・残高管理';
     if(intro)intro.textContent='管理者アカウントでログインしてください。一般利用者の登録はこの画面から行えません。';
     if(signup)signup.style.display='none';
@@ -268,7 +270,10 @@ async function familyLoadUser(user){
   if(status)status.textContent='ログイン中：'+(user.email||'登録済みアカウント');
   appInitialized=true; syncReady=false; initApp();
   await initializeCloudSync(!!saved, !!membership?.newMember);
-  if(APP_ENTRY_MODE==='admin') await initFamilyAdminPanel();
+  if(APP_ENTRY_MODE==='admin'){
+    await initFamilyAdminPanel();
+    go('admin');
+  }
 }
 async function fetchCloudRow(){
   if(!syncUser)throw new Error('ログインしていません。');
@@ -421,6 +426,7 @@ async function finishPasswordRecovery(){
 }  
 
 function familyInviteFromUrl(){
+  if(APP_ENTRY_MODE==='admin')return '';
   const value=new URLSearchParams(location.search).get('invite');
   const field=document.getElementById('familyInviteCode');
   const stored=localStorage.getItem('simpleBalanceFamilyInvite')||'';
