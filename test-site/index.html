@@ -206,8 +206,15 @@ function syncStatus(message){const el=document.getElementById('syncStatus');if(e
 function familyStorageKey(userId){return 'simpleBalanceApp.family.v1:'+userId;}
 async function familyLoadUser(user){
   if(!user || appInitialized)return;
-  try{await familyCheckOrRedeemInvite(user);}catch(e){console.error('family membership',e);syncStatus(e.message||'家族招待を確認できませんでした。');return;}
+  let membership;
+  try{membership=await familyCheckOrRedeemInvite(user);}catch(e){console.error('family membership',e);syncStatus(e.message||'家族招待を確認できませんでした。');return;}
   syncUser=user; KEY=familyStorageKey(user.id);
+  // A newly invited member starts with a clean device cache. Returning members
+  // keep their own local data and cloud history.
+  if(membership?.newMember){
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(metaKey());
+  }
   let saved=null; try{saved=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){saved=null;}
   state=normalizeFamilyState(saved);
   const meta=readSyncMeta();
@@ -220,7 +227,7 @@ async function familyLoadUser(user){
   const status=document.getElementById('familyAccountStatus');
   if(status)status.textContent='ログイン中：'+(user.email||'登録済みアカウント');
   appInitialized=true; syncReady=false; initApp();
-  await initializeCloudSync(!!saved);
+  await initializeCloudSync(!!saved, !!membership?.newMember);
   await initFamilyAdminPanel();
 }
 async function fetchCloudRow(){
@@ -228,13 +235,24 @@ async function fetchCloudRow(){
   const {data,error}=await supabaseClient.from('family_user_data').select('payload,revision,updated_at').eq('user_id',syncUser.id).maybeSingle();
   if(error)throw error; return data;
 }
-async function initializeCloudSync(hadLocal){
+async function initializeCloudSync(hadLocal, freshlyJoined=false){
   syncReady=false;
   try{
     const remote=await fetchCloudRow();
     if(!remote){syncRevision=null;syncConflict=false;cloudStatus(hadLocal?'クラウドにデータはありません。端末内のデータは保持されています。内容を確認してから手動で保存してください。':'クラウドデータはありません。必要な場合のみ端末データを手動で保存してください。');return;}
     const localRaw=localStorage.getItem(KEY);
     const remoteHasData=hasMeaningfulLocalData(remote.payload);
+    if(freshlyJoined && !remoteHasData){
+      syncRevision=Number(remote.revision);
+      cloudUpdatedAt=remote.updated_at;
+      localSaveStamp=0;
+      syncedSaveStamp=0;
+      syncConflict=false;
+      syncReady=true;
+      writeSyncMeta();
+      cloudStatus('新しい家計として開始しました。残高・履歴・借入データは空です。');
+      return;
+    }
     if((!hadLocal||!localRaw)&&!remoteHasData){syncRevision=Number(remote.revision);cloudUpdatedAt=remote.updated_at;syncConflict=true;cloudStatus('クラウドに家計データがありません。空データを自動復元せず、端末内データも変更しません。');return;}
     if(!hadLocal||!localRaw){await applyRemote(remote);return;}
     const localDirty=localSaveStamp>syncedSaveStamp;
@@ -372,21 +390,21 @@ function familyInviteFromUrl(){
 async function familyCheckOrRedeemInvite(user){
   const token=familyInviteFromUrl();
   if(token){
-    const {data,error}=await supabaseClient.rpc('family_invite_redeem',{p_token:token});
+    const {data,error}=await supabaseClient.rpc('family_invite_redeem_v2',{p_token:token});
     if(error)throw error;
-    if(data!==true)throw new Error('招待を確認できませんでした。管理者に新しい招待を依頼してください。');
+    if(!data || data.ok!==true)throw new Error('招待を確認できませんでした。管理者に新しい招待を依頼してください。');
     if(location.search.includes('invite=')){
       const url=new URL(location.href);url.searchParams.delete('invite');
       history.replaceState(null,'',url.pathname+url.search+url.hash);
     }
     const field=document.getElementById('familyInviteCode');if(field)field.value='';
     localStorage.removeItem('simpleBalanceFamilyInvite');
-    return true;
+    return {newMember:data.new_member===true};
   }
   const {data,error}=await supabaseClient.rpc('family_my_membership_active');
   if(error)throw error;
   if(data!==true)throw new Error('このアカウントは家族メンバーとして登録されていません。管理者から招待リンクまたは招待コードを受け取ってください。');
-  return true;
+  return {newMember:false};
 }
 async function createFamilyInvite(){
   const button=document.querySelector('#familyInviteAdmin button.primary');
@@ -461,6 +479,12 @@ async function familySignUp(){
   const invite=familyInviteFromUrl();
   if(!invite){alert('新規登録には管理者から受け取った招待リンクまたは招待コードが必要です。');return;}
   syncStatus('登録中…');
+  // Do not create a new account under a previously signed-in family member's session.
+  const {data:sessionData}=await supabaseClient.auth.getSession();
+  if(sessionData?.session){
+    const {error:signOutError}=await supabaseClient.auth.signOut();
+    if(signOutError){syncStatus('現在のアカウントを切り替えられませんでした。');alert('先に現在のアカウントからログアウトしてください。');return;}
+  }
   localStorage.setItem('simpleBalanceFamilyInvite',invite);
   const redirectBase=location.origin+location.pathname;
   const {data,error}=await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:redirectBase}});
@@ -1319,6 +1343,12 @@ function initApp(){
   }
 
   if(data.session && data.session.user){
+    // An invitation opened in an already-authenticated browser must not load
+    // the previous member's ledger. Require an explicit sign-in as the invitee.
+    if(familyInviteFromUrl()){
+      syncStatus('招待リンクが開かれています。以前の利用者のデータを表示しないため、招待を受ける方のメールアドレスとパスワードでログインしてください。');
+      return;
+    }
     await familyLoadUser(data.session.user);
   }else if(!appInitialized){
     syncStatus('メールアドレスでログインするか、新規登録してください。');
